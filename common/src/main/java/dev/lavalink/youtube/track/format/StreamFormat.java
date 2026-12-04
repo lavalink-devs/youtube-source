@@ -22,19 +22,11 @@ public class StreamFormat {
   private final String signature;
   private final String signatureKey;
   private final boolean defaultAudioTrack;
+  private final boolean originalAudioTrack;
   private final boolean isDrc;
 
   /**
-   * @param type Mime type of the format
-   * @param bitrate Bitrate of the format
-   * @param contentLength Length in bytes of the media
-   * @param audioChannels Number of audio channels
-   * @param url Base URL for the playback of this format
-   * @param nParameter n parameter for this format
-   * @param signature Cipher signature for this format
-   * @param signatureKey The key to use for deciphered signature in the final playback URL
-   * @param isDefaultAudioTrack Whether this format contains an audio track that is used by default.
-   * @param isDrc Whether this format has Dynamic Range Compression.
+   * Same as the full constructor, for a format not known to carry the original audio track.
    */
   public StreamFormat(
       ContentType type,
@@ -49,6 +41,38 @@ public class StreamFormat {
       boolean isDefaultAudioTrack,
       boolean isDrc
   ) {
+    this(type, itag, bitrate, contentLength, audioChannels, url, nParameter, signature, signatureKey,
+        isDefaultAudioTrack, false, isDrc);
+  }
+
+  /**
+   * @param type Mime type of the format
+   * @param bitrate Bitrate of the format
+   * @param contentLength Length in bytes of the media
+   * @param audioChannels Number of audio channels
+   * @param url Base URL for the playback of this format
+   * @param nParameter n parameter for this format
+   * @param signature Cipher signature for this format
+   * @param signatureKey The key to use for deciphered signature in the final playback URL
+   * @param isDefaultAudioTrack Whether this format contains an audio track that is used by default.
+   * @param isOriginalAudioTrack Whether this format contains the video's original audio track, as
+   *                             opposed to a dubbed one.
+   * @param isDrc Whether this format has Dynamic Range Compression.
+   */
+  public StreamFormat(
+      ContentType type,
+      int itag,
+      long bitrate,
+      long contentLength,
+      long audioChannels,
+      String url,
+      String nParameter,
+      String signature,
+      String signatureKey,
+      boolean isDefaultAudioTrack,
+      boolean isOriginalAudioTrack,
+      boolean isDrc
+  ) {
     this.info = FormatInfo.get(type);
     this.type = type;
     this.itag = itag;
@@ -60,6 +84,7 @@ public class StreamFormat {
     this.signature = signature;
     this.signatureKey = signatureKey;
     this.defaultAudioTrack = isDefaultAudioTrack;
+    this.originalAudioTrack = isOriginalAudioTrack;
     this.isDrc = isDrc;
   }
 
@@ -145,6 +170,13 @@ public class StreamFormat {
    */
   public boolean isDefaultAudioTrack() {
     return defaultAudioTrack;
+  }
+
+  /**
+   * @return Whether this format contains the video's original audio track, as opposed to a dubbed one.
+   */
+  public boolean isOriginalAudioTrack() {
+    return originalAudioTrack;
   }
 
   /**
