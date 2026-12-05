@@ -192,7 +192,7 @@ Currently, the following clients are available for use:
 | `WEBEMBEDDED`     | Yes          | No    | Limited                 | Yes + Livestream | Video                         |                                                      |
 | `ANDROID`         | Yes          | No    | No                      | Yes + Livestream | Video, Search, Playlist, Mix  | Heavily restricted, frequently dysfunctional         |
 | `ANDROID_MUSIC`   | Yes          | No    | No                      | Yes              | Video, Search, Mix            |                                                      |
-| `ANDROID_VR`      | Yes          | No    | No                      | Yes + Livestream | Video, Search, Playlist, Mix  |                                                      |
+| `ANDROID_VR`      | Yes          | Yes   | No                      | Yes + Livestream | Video, Search, Playlist, Mix  | Uses its own refresh token (see below)               |
 | `IOS`             | No           | No    | No                      | Yes + Livestream | Video, Search, Playlist, Mix  |                                                      |
 | `TV`              | Yes          | Yes   | With OAuth              | Yes + Livestream | None                          | Playback requires sign-in                            |
 | `TVHTML5_SIMPLY`  | Yes          | No    | No                      | Yes + Livestream | Video, Search, Mix            |                                                      |
@@ -236,6 +236,9 @@ source.useOauth2(null, false);
 // if you intend to supply a refresh token later on. You **must** either complete the OAuth flow or supply
 // a refresh token for OAuth integration to work.
 source.useOauth2("your refresh token", true);
+
+// Android VR has its own refresh token. The parameters are the same.
+source.useVrOauth2("your android vr refresh token", true);
 ```
 
 ### Lavalink
@@ -249,13 +252,17 @@ plugins:
 
       # if you have a refresh token, you may set it below (make sure to uncomment the line to apply it).
       # setting a valid refresh token will skip the OAuth flow entirely. See above note on how to retrieve
-      # your refreshToken.
-      # refreshToken: "paste your refresh token here if applicable"
-
-      # Set this if you don't want the OAuth flow to be triggered, if you intend to supply a refresh token later.
-      # Initialization is skipped automatically if a valid refresh token is supplied. Leave this commented if you're
-      # completing the OAuth flow for the first time/do not have a refresh token.
-      # skipInitialization: true
+      # your refreshToken. TV and Android VR use different refresh tokens.
+      #
+      # Set skipInitialization if you don't want the OAuth flow to be triggered, if you intend to supply a refresh
+      # token later. Initialization is skipped automatically if a valid refresh token is supplied. Leave it
+      # commented if you're completing the OAuth flow for the first time/do not have a refresh token.
+      # tv:
+      #   refreshToken: "paste your refresh token here if applicable"
+      #   skipInitialization: true
+      # vr:
+      #   refreshToken: "paste your refresh token here if applicable"
+      #   skipInitialization: true
 ```
 
 ### Passing an oauth token from your client
@@ -265,7 +272,8 @@ to a track's [userData](https://lavalink.dev/api/rest#track) field in a json for
 play a track like:
 ```json
 {
-  "oauth-token": "access token to use"
+  "oauth-token": "access token for the TV client",
+  "vr-oauth-token": "access token for the Android VR client"
 }
 ```
 
@@ -356,6 +364,17 @@ If the YouTube source is not enabled, or the `refreshToken` is invalid:
 Otherwise:
 `204 - No Content`
 
+### `POST` `/youtube/vr`
+
+Same as above, but for the Android VR client.
+
+```json
+{
+  "refreshToken": "your new android vr refresh token",
+  "skipInitialization": true
+}
+```
+
 ### `GET` `/youtube`
 
 Response:
@@ -367,6 +386,15 @@ Otherwise:
 ```json
 {
   "refreshToken": "your current refresh token, or null"
+}
+```
+
+### `GET` `/youtube/vr`
+
+Same as above, but returns the Android VR refresh token.
+```json
+{
+  "refreshToken": "your current android vr refresh token, or null"
 }
 ```
 
@@ -407,6 +435,9 @@ Example response:
 }
 ```
 
+### `GET` `/youtube/oauth/vr/{refreshToken}`
+
+Same as above, but for an Android VR refresh token.
 
 
 ## Migration from Lavaplayer's built-in YouTube source

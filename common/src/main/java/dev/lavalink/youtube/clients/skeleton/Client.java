@@ -9,6 +9,7 @@ import com.sedmelluq.discord.lavaplayer.track.AudioTrackInfo;
 import dev.lavalink.youtube.CannotBeLoaded;
 import dev.lavalink.youtube.YoutubeAudioSourceManager;
 import dev.lavalink.youtube.clients.ClientOptions;
+import dev.lavalink.youtube.http.OauthClient;
 import dev.lavalink.youtube.track.format.TrackFormats;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -26,6 +27,7 @@ import static com.sedmelluq.discord.lavaplayer.tools.FriendlyException.Severity.
  */
 public interface Client {
     String OAUTH_CLIENT_ATTRIBUTE = "yt-oauth-enabled-client";
+    String OAUTH_CLIENT_TYPE_ATTRIBUTE = "yt-oauth-client-type";
 
     String WATCH_URL = "https://www.youtube.com/watch?v=";
     String API_BASE_URL = "https://youtubei.googleapis.com/youtubei/v1";
@@ -218,6 +220,13 @@ public interface Client {
      */
     default boolean supportsOAuth() {
         return false;
+    }
+
+    /**
+     * @return The OAuth client this client authenticates with, if {@link #supportsOAuth()} (i.e. TV)
+     */
+    default OauthClient getOauthClient() {
+        return OauthClient.TV;
     }
 
     default boolean requirePlayerScript() {

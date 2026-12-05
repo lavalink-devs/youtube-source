@@ -2,30 +2,30 @@ package dev.lavalink.youtube.plugin;
 
 public class YoutubeOauthConfig {
     private boolean enabled = false;
-    private String refreshToken;
-    private boolean skipInitialization = false;
+    private YoutubeOauthClientsConfig tv;
+    private YoutubeOauthClientsConfig vr;
 
     public boolean getEnabled() {
         return enabled;
     }
 
-    public String getRefreshToken() {
-        return refreshToken;
+    public YoutubeOauthClientsConfig getTv() {
+        return tv;
     }
 
-    public boolean getSkipInitialization() {
-        return skipInitialization;
+    public YoutubeOauthClientsConfig getVr() {
+        return vr;
     }
 
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
     }
 
-    public void setRefreshToken(String refreshToken) {
-        this.refreshToken = refreshToken;
+    public void setTv(YoutubeOauthClientsConfig tv) {
+        this.tv = tv;
     }
 
-    public void setSkipInitialization(boolean skipInitialization) {
-        this.skipInitialization = skipInitialization;
+    public void setVr(YoutubeOauthClientsConfig vr) {
+        this.vr = vr;
     }
 }

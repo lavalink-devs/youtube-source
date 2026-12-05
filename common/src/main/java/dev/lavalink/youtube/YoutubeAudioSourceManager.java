@@ -19,6 +19,7 @@ import dev.lavalink.youtube.cipher.RemoteCipherManager;
 import dev.lavalink.youtube.cipher.CipherManager;
 import dev.lavalink.youtube.clients.*;
 import dev.lavalink.youtube.clients.skeleton.Client;
+import dev.lavalink.youtube.http.OauthClient;
 import dev.lavalink.youtube.http.YoutubeAccessTokenTracker;
 import dev.lavalink.youtube.http.YoutubeHttpContextFilter;
 import dev.lavalink.youtube.http.YoutubeOauth2Handler;
@@ -78,6 +79,7 @@ public class YoutubeAudioSourceManager implements AudioSourceManager {
     protected final Client[] clients;
 
     protected YoutubeOauth2Handler oauth2Handler;
+    protected YoutubeOauth2Handler vrOauth2Handler;
     protected YoutubeHttpContextFilter contextFilter;
     protected CipherManager cipherManager;
 
@@ -147,11 +149,13 @@ public class YoutubeAudioSourceManager implements AudioSourceManager {
         this.allowDirectVideoIds = options.isAllowDirectVideoIds();
         this.allowDirectPlaylistIds = options.isAllowDirectPlaylistIds();
         this.clients = clients;
-        this.oauth2Handler = new YoutubeOauth2Handler(httpInterfaceManager);
+        this.oauth2Handler = new YoutubeOauth2Handler(httpInterfaceManager, OauthClient.TV);
+        this.vrOauth2Handler = new YoutubeOauth2Handler(httpInterfaceManager, OauthClient.VR);
 
         contextFilter = new YoutubeHttpContextFilter();
         contextFilter.setTokenTracker(new YoutubeAccessTokenTracker(httpInterfaceManager));
         contextFilter.setOauth2Handler(oauth2Handler);
+        contextFilter.setVrOauth2Handler(vrOauth2Handler);
         httpInterfaceManager.setHttpContextFilter(contextFilter);
 
         if (!DataFormatTools.isNullOrEmpty(options.getRemoteCipherUrl())) {
@@ -185,17 +189,30 @@ public class YoutubeAudioSourceManager implements AudioSourceManager {
      */
     public void useOauth2(@Nullable String refreshToken, boolean skipInitialization) {
         oauth2Handler.setRefreshToken(refreshToken, skipInitialization);
+        warnIfUnusedOauthClient(OauthClient.TV);
+    }
 
-        if (Arrays.stream(clients).noneMatch(Client::supportsOAuth)) {
-            log.warn("OAuth has been enabled without registering any OAuth-compatible clients. " +
+    public void useVrOauth2(@Nullable String refreshToken, boolean skipInitialization) {
+        vrOauth2Handler.setRefreshToken(refreshToken, skipInitialization);
+        warnIfUnusedOauthClient(OauthClient.VR);
+    }
+
+    private void warnIfUnusedOauthClient(OauthClient oauthClient) {
+        if (Arrays.stream(clients).noneMatch(client -> client.supportsOAuth() && client.getOauthClient() == oauthClient)) {
+            log.warn("OAuth has been enabled for {} without registering a client that can use it. " +
                 "Please consult https://github.com/lavalink-devs/youtube-source?tab=readme-ov-file#available-clients for a list of " +
-                "OAuth-compatible clients.");
+                "OAuth-compatible clients.", oauthClient);
         }
     }
 
     @Nullable
     public String getOauth2RefreshToken() {
         return oauth2Handler.getRefreshToken();
+    }
+
+    @Nullable
+    public String getVrOauth2RefreshToken() {
+        return vrOauth2Handler.getRefreshToken();
     }
 
     @Override
@@ -234,7 +251,7 @@ public class YoutubeAudioSourceManager implements AudioSourceManager {
                     continue;
                 }
 
-                boolean shouldLogOauthWarning = client.supportsOAuth() && !loggedOauthClientNoAccountWarning &&
+                boolean shouldLogOauthWarning = client.supportsOAuth() && client.getOauthClient() == OauthClient.TV && !loggedOauthClientNoAccountWarning &&
                     !oauth2Handler.hasAccessToken() && client.getOptions().getPlayback();
 
                 if (shouldLogOauthWarning) {
@@ -244,6 +261,7 @@ public class YoutubeAudioSourceManager implements AudioSourceManager {
 
                 log.debug("Attempting to load {} with client \"{}\"", reference.identifier, client.getIdentifier());
                 httpInterface.getContext().setAttribute(Client.OAUTH_CLIENT_ATTRIBUTE, client.supportsOAuth());
+                httpInterface.getContext().setAttribute(Client.OAUTH_CLIENT_TYPE_ATTRIBUTE, client.getOauthClient());
 
                 try {
                     item = router.route(client);
@@ -442,6 +460,11 @@ public class YoutubeAudioSourceManager implements AudioSourceManager {
     @NotNull
     public YoutubeOauth2Handler getOauth2Handler() {
         return oauth2Handler;
+    }
+
+    @NotNull
+    public YoutubeOauth2Handler getVrOauth2Handler() {
+        return vrOauth2Handler;
     }
 
     @NotNull

@@ -214,8 +214,20 @@ public class YoutubePluginLoader implements AudioPlayerManagerConfiguration {
             YoutubeOauthConfig oauthConfig = youtubeConfig.getOauth();
 
             if (oauthConfig.getEnabled()) {
-                log.debug("Configuring youtube oauth integration with token: \"{}\" skipInitialization: {}", oauthConfig.getRefreshToken(), oauthConfig.getSkipInitialization());
-                source.useOauth2(oauthConfig.getRefreshToken(), oauthConfig.getSkipInitialization());
+                YoutubeOauthClientsConfig tvConfig = oauthConfig.getTv();
+                YoutubeOauthClientsConfig vrConfig = oauthConfig.getVr();
+
+                if (tvConfig != null) {
+                    log.debug("Configuring youtube oauth integration with token: \"{}\" skipInitialization: {}", tvConfig.getRefreshToken(), tvConfig.getSkipInitialization());
+                    source.useOauth2(tvConfig.getRefreshToken(), tvConfig.getSkipInitialization());
+                } else if (vrConfig == null) {
+                    source.useOauth2(null, false);
+                }
+
+                if (vrConfig != null) {
+                    log.debug("Configuring youtube android vr oauth integration with token: \"{}\" skipInitialization: {}", vrConfig.getRefreshToken(), vrConfig.getSkipInitialization());
+                    source.useVrOauth2(vrConfig.getRefreshToken(), vrConfig.getSkipInitialization());
+                }
             }
         }
 
