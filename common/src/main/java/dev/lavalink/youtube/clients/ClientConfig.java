@@ -184,7 +184,8 @@ public class ClientConfig {
         ANDROID_13("13", 33),
         ANDROID_12L("12L", 32),
         ANDROID_12("12", 31),
-        ANDROID_11("11", 30);
+        ANDROID_11("11", 30),
+        ANDROID_10("10", 29);
 
         private final String osVersion;
         private final int sdkVersion;

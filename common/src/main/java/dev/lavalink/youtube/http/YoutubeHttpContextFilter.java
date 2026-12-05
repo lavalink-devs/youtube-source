@@ -15,6 +15,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import static dev.lavalink.youtube.http.YoutubeOauth2Handler.OAUTH_INJECT_CONTEXT_ATTRIBUTE;
+import static dev.lavalink.youtube.http.YoutubeOauth2Handler.VR_OAUTH_INJECT_CONTEXT_ATTRIBUTE;
 
 public class YoutubeHttpContextFilter extends BaseYoutubeHttpContextFilter {
   private static final Logger log = LoggerFactory.getLogger(YoutubeHttpContextFilter.class);
@@ -28,6 +29,7 @@ public class YoutubeHttpContextFilter extends BaseYoutubeHttpContextFilter {
 
   private YoutubeAccessTokenTracker tokenTracker;
   private YoutubeOauth2Handler oauth2Handler;
+  private YoutubeOauth2Handler vrOauth2Handler;
 
   private String remoteCipherPass;
   private String remoteCipherUserAgent;
@@ -39,6 +41,10 @@ public class YoutubeHttpContextFilter extends BaseYoutubeHttpContextFilter {
 
   public void setOauth2Handler(@NotNull YoutubeOauth2Handler oauth2Handler) {
     this.oauth2Handler = oauth2Handler;
+  }
+
+  public void setVrOauth2Handler(@NotNull YoutubeOauth2Handler vrOauth2Handler) {
+    this.vrOauth2Handler = vrOauth2Handler;
   }
 
   public void setCipherConfig(@Nullable String remotePass,
@@ -110,13 +116,16 @@ public class YoutubeHttpContextFilter extends BaseYoutubeHttpContextFilter {
       boolean isRequestFromOauthedClient = context.getAttribute(Client.OAUTH_CLIENT_ATTRIBUTE) == Boolean.TRUE;
 
       if (isRequestFromOauthedClient && Client.PLAYER_URL.equals(request.getURI().toString())) {
+        OauthClient oauthClient = context.getAttribute(Client.OAUTH_CLIENT_TYPE_ATTRIBUTE, OauthClient.class);
+
         // Look at the userdata for any provided oauth-token
-        String oauthToken = context.getAttribute(OAUTH_INJECT_CONTEXT_ATTRIBUTE, String.class);
+        String injectAttribute = oauthClient == OauthClient.VR ? VR_OAUTH_INJECT_CONTEXT_ATTRIBUTE : OAUTH_INJECT_CONTEXT_ATTRIBUTE;
+        String oauthToken = context.getAttribute(injectAttribute, String.class);
         // only apply the token to /player requests.
         if (oauthToken != null && !oauthToken.isEmpty()) {
           oauth2Handler.applyToken(request, oauthToken);
         } else {
-          oauth2Handler.applyToken(request);
+          (oauthClient == OauthClient.VR ? vrOauth2Handler : oauth2Handler).applyToken(request);
         }
 
         // complements above fix, ensure we consume this attribute when we use it to ensure it doesn't leak
@@ -124,6 +133,7 @@ public class YoutubeHttpContextFilter extends BaseYoutubeHttpContextFilter {
         // context this attribute is attached, always hits the player endpoint once. May need to revise this
         // in the future.
         context.removeAttribute(Client.OAUTH_CLIENT_ATTRIBUTE);
+        context.removeAttribute(Client.OAUTH_CLIENT_TYPE_ATTRIBUTE);
       }
     }
 
