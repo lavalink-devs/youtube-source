@@ -81,6 +81,7 @@ public class YoutubeRestHandler {
 
             log.debug("Loading formats for {} with client {}", videoId, client.getIdentifier());
             httpInterface.getContext().setAttribute(Client.OAUTH_CLIENT_ATTRIBUTE, client.supportsOAuth());
+            httpInterface.getContext().setAttribute(Client.OAUTH_CLIENT_TYPE_ATTRIBUTE, client.getOauthClient());
 
             TrackFormats formats;
 
@@ -187,11 +188,21 @@ public class YoutubeRestHandler {
         return MinimalConfigResponse.from(getYoutubeSource());
     }
 
+    @GetMapping("/youtube/vr")
+    public MinimalConfigResponse getYoutubeVrConfig() {
+        return MinimalConfigResponse.fromVr(getYoutubeSource());
+    }
+
     @GetMapping("/youtube/oauth/{refreshToken}")
     public String createNewAccessToken(@PathVariable("refreshToken") String refreshToken) {
         // TODO: This probably won't have content type set to JSON anymore as JsonBrowser doesn't extend Map, so have to return
         //       raw JSON string. Need to check this out.
         return getYoutubeSource().getOauth2Handler().createNewAccessToken(refreshToken).format();
+    }
+
+    @GetMapping("/youtube/oauth/vr/{refreshToken}")
+    public String createNewVrAccessToken(@PathVariable("refreshToken") String refreshToken) {
+        return getYoutubeSource().getVrOauth2Handler().createNewAccessToken(refreshToken).format();
     }
 
     @PostMapping("/youtube")
@@ -212,6 +223,18 @@ public class YoutubeRestHandler {
             WebEmbedded.setPoTokenAndVisitorData(poToken, visitorData);
             Web.setPoTokenAndVisitorData(poToken, visitorData);
             log.debug("Updated poToken to \"{}\" and visitorData to \"{}\"", poToken, visitorData);
+        }
+    }
+
+    @PostMapping("/youtube/vr")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void updateYoutubeVrConfig(@RequestBody MinimalConfigRequest config) {
+        YoutubeAudioSourceManager source = getYoutubeSource();
+        String refreshToken = config.getRefreshToken();
+
+        if (!"x".equals(refreshToken)) {
+            source.useVrOauth2(refreshToken, config.getSkipInitialization());
+            log.debug("Updated YouTube Android VR OAuth2 refresh token to \"{}\"", refreshToken);
         }
     }
 }

@@ -14,4 +14,8 @@ public class MinimalConfigResponse {
     public static MinimalConfigResponse from(YoutubeAudioSourceManager sourceManager) {
         return new MinimalConfigResponse(sourceManager.getOauth2RefreshToken());
     }
+
+    public static MinimalConfigResponse fromVr(YoutubeAudioSourceManager sourceManager) {
+        return new MinimalConfigResponse(sourceManager.getVrOauth2RefreshToken());
+    }
 }

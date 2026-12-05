@@ -38,6 +38,7 @@ import static com.sedmelluq.discord.lavaplayer.container.Formats.MIME_AUDIO_WEBM
 import static com.sedmelluq.discord.lavaplayer.tools.DataFormatTools.decodeUrlEncodedItems;
 import static com.sedmelluq.discord.lavaplayer.tools.Units.CONTENT_LENGTH_UNKNOWN;
 import static dev.lavalink.youtube.http.YoutubeOauth2Handler.OAUTH_INJECT_CONTEXT_ATTRIBUTE;
+import static dev.lavalink.youtube.http.YoutubeOauth2Handler.VR_OAUTH_INJECT_CONTEXT_ATTRIBUTE;
 
 /**
  * Audio track that handles processing Youtube videos as audio tracks.
@@ -81,6 +82,10 @@ public class YoutubeAudioTrack extends DelegatedAudioTrack {
           if (!jsonUserData.get("oauth-token").isNull()) {
             httpInterface.getContext().setAttribute(OAUTH_INJECT_CONTEXT_ATTRIBUTE, jsonUserData.get("oauth-token").text());
           }
+
+          if (!jsonUserData.get("vr-oauth-token").isNull()) {
+            httpInterface.getContext().setAttribute(VR_OAUTH_INJECT_CONTEXT_ATTRIBUTE, jsonUserData.get("vr-oauth-token").text());
+          }
         }
       } catch (IOException e) {
         log.debug("Failed to parse token from userData", e);
@@ -94,6 +99,7 @@ public class YoutubeAudioTrack extends DelegatedAudioTrack {
         }
 
         httpInterface.getContext().setAttribute(Client.OAUTH_CLIENT_ATTRIBUTE, client.supportsOAuth());
+        httpInterface.getContext().setAttribute(Client.OAUTH_CLIENT_TYPE_ATTRIBUTE, client.getOauthClient());
 
         try {
           processWithClient(localExecutor, httpInterface, client, 0);
