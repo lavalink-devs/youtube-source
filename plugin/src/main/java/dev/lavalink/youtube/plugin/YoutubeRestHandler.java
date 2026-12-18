@@ -161,10 +161,12 @@ public class YoutubeRestHandler {
               }
             };
 
-            return ResponseEntity.ok()
-                .contentLength(selectedFormat.getContentLength())
-                .contentType(MediaType.parseMediaType(selectedFormat.getType().getMimeType()))
-                .body(buffer);
+            ResponseEntity.BodyBuilder response = ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(selectedFormat.getType().getMimeType()));
+            if (StreamContentLength.isKnown(selectedFormat.getContentLength())) {
+                response.contentLength(selectedFormat.getContentLength());
+            }
+            return response.body(buffer);
         }
 
         IOUtils.closeQuietly(httpInterface);
