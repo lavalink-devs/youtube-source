@@ -1,7 +1,7 @@
 package dev.lavalink.youtube.cipher;
 
-import com.grack.nanojson.JsonWriter;
 import com.grack.nanojson.JsonStringWriter;
+import com.grack.nanojson.JsonWriter;
 import com.sedmelluq.discord.lavaplayer.tools.DataFormatTools;
 import com.sedmelluq.discord.lavaplayer.tools.JsonBrowser;
 import com.sedmelluq.discord.lavaplayer.tools.io.HttpClientTools;
