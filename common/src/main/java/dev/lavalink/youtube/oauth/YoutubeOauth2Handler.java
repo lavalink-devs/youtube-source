@@ -34,7 +34,7 @@ public class YoutubeOauth2Handler {
     private final HttpInterfaceManager httpInterfaceManager;
     private final HashMap<OauthClient, OauthToken> tokens;
 
-    public YoutubeOauth2Handler(HttpInterfaceManager httpInterfaceManager) {
+    public YoutubeOauth2Handler(@NotNull HttpInterfaceManager httpInterfaceManager) {
         this.httpInterfaceManager = httpInterfaceManager;
         this.tokens = new HashMap<>();
     }
@@ -79,7 +79,7 @@ public class YoutubeOauth2Handler {
         return tokens.get(client);
     }
 
-    public boolean isOauthFetchContext(HttpClientContext context) {
+    public boolean isOauthFetchContext(@NotNull HttpClientContext context) {
         return context.removeAttribute(OAUTH_FETCH_CONTEXT_ATTRIBUTE) == Boolean.TRUE;
     }
 
@@ -118,6 +118,7 @@ public class YoutubeOauth2Handler {
      * The returned payload will contain a user code and a device code, as well as a recommended poll interval,
      * which must be used to complete the flow.
      */
+    @NotNull
     public JsonBrowser fetchDeviceCode(@NotNull OauthClient client) {
         // @formatter:off
         String requestJson = JsonWriter.string()
@@ -148,12 +149,14 @@ public class YoutubeOauth2Handler {
      * if the OAuth flow for the given device code has not yet been completed, or the device code is invalid.
      * @param deviceCode The device code obtained from {@link #fetchDeviceCode(OauthClient)}
      */
+    @NotNull
     public JsonBrowser fetchRefreshToken(@NotNull OauthClient client, @NotNull String deviceCode) throws IOException {
         try (HttpInterface httpInterface = getHttpInterface()) {
             return fetchRefreshToken(httpInterface, client, deviceCode);
         }
     }
 
+    @NotNull
     private JsonBrowser fetchRefreshToken(@NotNull HttpInterface httpInterface, @NotNull OauthClient client, @NotNull String deviceCode) throws IOException {
         // @formatter:off
         String requestJson = JsonWriter.string()
@@ -228,7 +231,7 @@ public class YoutubeOauth2Handler {
      * @param force Whether to forcefully renew the access token, even if it doesn't necessarily
      *              need to be refreshed yet.
      */
-    public void refreshAccessToken(OauthToken token, boolean force) {
+    public void refreshAccessToken(@NotNull OauthToken token, boolean force) {
         log.debug("Refreshing access token (force: {})", force);
 
         if (!token.shouldRefresh() && !force) {
@@ -258,7 +261,7 @@ public class YoutubeOauth2Handler {
      * @param token The token to use for generating an access token.
      * @return The JSON response as a JsonObject.
      */
-    public JsonBrowser createNewAccessToken(OauthToken token) {
+    public JsonBrowser createNewAccessToken(@NotNull OauthToken token) {
         OauthClient client = token.getClientType();
 
         // @formatter:off
@@ -291,7 +294,7 @@ public class YoutubeOauth2Handler {
         }
     }
 
-    private void updateTokens(OauthToken token, JsonBrowser json) {
+    private void updateTokens(@NotNull OauthToken token, @NotNull JsonBrowser json) {
         JsonBrowser newRefreshToken = json.get("refresh_token");
 
         long tokenLifespan = json.get("expires_in").asLong(300);
@@ -305,7 +308,7 @@ public class YoutubeOauth2Handler {
         log.debug("OAuth access token is {} and refresh token is {}. Access token expires in {} seconds.", accessToken, refreshToken, tokenLifespan);
     }
 
-    public void applyToken(HttpUriRequest request, OauthClient client) {
+    public void applyToken(@NotNull HttpUriRequest request, @NotNull OauthClient client) {
         OauthToken token = getToken(client);
 
         if (token == null) {
@@ -343,10 +346,11 @@ public class YoutubeOauth2Handler {
         }
     }
 
-    public void applyToken(HttpUriRequest request, String token) {
+    public void applyToken(@NotNull HttpUriRequest request, @NotNull String token) {
         request.setHeader("Authorization", String.format("%s %s", "Bearer", token));
     }
 
+    @NotNull
     private HttpInterface getHttpInterface() {
         HttpInterface httpInterface = httpInterfaceManager.getInterface();
         httpInterface.getContext().setAttribute(OAUTH_FETCH_CONTEXT_ATTRIBUTE, true);
