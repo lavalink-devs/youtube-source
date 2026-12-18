@@ -213,6 +213,7 @@ public class YoutubePluginLoader implements AudioPlayerManagerConfiguration {
 
         // TODO: This needs an 'Initialization' entry point so that Lavalink users can generate refresh tokens!
         // TODO: Check config layout.
+        // TODO: Check rest routes serialize OauthToken properly.
 
         if (youtubeConfig != null && youtubeConfig.getOauth() != null) {
             YoutubeOauthConfig oauthConfig = youtubeConfig.getOauth();

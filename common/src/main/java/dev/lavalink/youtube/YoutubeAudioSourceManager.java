@@ -79,7 +79,6 @@ public class YoutubeAudioSourceManager implements AudioSourceManager {
     protected final Client[] clients;
 
     protected YoutubeOauth2Handler oauth2Handler;
-    protected YoutubeOauth2Handler vrOauth2Handler;
     protected YoutubeHttpContextFilter contextFilter;
     protected CipherManager cipherManager;
 
@@ -441,11 +440,6 @@ public class YoutubeAudioSourceManager implements AudioSourceManager {
     @NotNull
     public YoutubeOauth2Handler getOauth2Handler() {
         return oauth2Handler;
-    }
-
-    @NotNull
-    public YoutubeOauth2Handler getVrOauth2Handler() {
-        return vrOauth2Handler;
     }
 
     @NotNull

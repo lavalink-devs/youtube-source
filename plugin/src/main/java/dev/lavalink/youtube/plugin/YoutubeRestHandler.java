@@ -1,8 +1,6 @@
 package dev.lavalink.youtube.plugin;
 
-import com.grack.nanojson.JsonObject;
 import com.sedmelluq.discord.lavaplayer.player.AudioPlayerManager;
-import com.sedmelluq.discord.lavaplayer.tools.JsonBrowser;
 import com.sedmelluq.discord.lavaplayer.tools.io.HttpInterface;
 import dev.lavalink.youtube.CannotBeLoaded;
 import dev.lavalink.youtube.ClientInformation;
@@ -10,6 +8,8 @@ import dev.lavalink.youtube.YoutubeAudioSourceManager;
 import dev.lavalink.youtube.clients.Web;
 import dev.lavalink.youtube.clients.WebEmbedded;
 import dev.lavalink.youtube.clients.skeleton.Client;
+import dev.lavalink.youtube.oauth.OauthClient;
+import dev.lavalink.youtube.oauth.OauthToken;
 import dev.lavalink.youtube.plugin.rest.MinimalConfigRequest;
 import dev.lavalink.youtube.plugin.rest.MinimalConfigResponse;
 import dev.lavalink.youtube.track.YoutubePersistentHttpStream;
@@ -80,7 +80,6 @@ public class YoutubeRestHandler {
             }
 
             log.debug("Loading formats for {} with client {}", videoId, client.getIdentifier());
-            httpInterface.getContext().setAttribute(Client.OAUTH_CLIENT_ATTRIBUTE, client.supportsOAuth());
             httpInterface.getContext().setAttribute(Client.OAUTH_CLIENT_TYPE_ATTRIBUTE, client.getOauthClient());
 
             TrackFormats formats;
@@ -184,25 +183,31 @@ public class YoutubeRestHandler {
     }
 
     @GetMapping("/youtube")
-    public MinimalConfigResponse getYoutubeConfig() {
-        return MinimalConfigResponse.from(getYoutubeSource());
+    public OauthToken getYoutubeConfig() {
+        return getYoutubeSource().getOauth2Handler().getToken(OauthClient.TV);
     }
 
     @GetMapping("/youtube/vr")
-    public MinimalConfigResponse getYoutubeVrConfig() {
-        return MinimalConfigResponse.fromVr(getYoutubeSource());
+    public OauthToken getYoutubeVrConfig() {
+        return getYoutubeSource().getOauth2Handler().getToken(OauthClient.VR);
     }
 
     @GetMapping("/youtube/oauth/{refreshToken}")
     public String createNewAccessToken(@PathVariable("refreshToken") String refreshToken) {
         // TODO: This probably won't have content type set to JSON anymore as JsonBrowser doesn't extend Map, so have to return
         //       raw JSON string. Need to check this out.
-        return getYoutubeSource().getOauth2Handler().createNewAccessToken(refreshToken).format();
+        return getYoutubeSource()
+            .getOauth2Handler()
+            .createNewAccessToken(new OauthToken(OauthClient.TV, refreshToken))
+            .format();
     }
 
     @GetMapping("/youtube/oauth/vr/{refreshToken}")
     public String createNewVrAccessToken(@PathVariable("refreshToken") String refreshToken) {
-        return getYoutubeSource().getVrOauth2Handler().createNewAccessToken(refreshToken).format();
+        return getYoutubeSource()
+            .getOauth2Handler()
+            .createNewAccessToken(new OauthToken(OauthClient.VR, refreshToken))
+            .format();
     }
 
     @PostMapping("/youtube")
@@ -212,7 +217,7 @@ public class YoutubeRestHandler {
         String refreshToken = config.getRefreshToken();
 
         if (!"x".equals(refreshToken)) {
-            source.useOauth2(refreshToken, config.getSkipInitialization());
+            source.useOauth2(OauthClient.TV, refreshToken);
             log.debug("Updated YouTube OAuth2 refresh token to \"{}\"", config.getRefreshToken());
         }
 
@@ -233,7 +238,7 @@ public class YoutubeRestHandler {
         String refreshToken = config.getRefreshToken();
 
         if (!"x".equals(refreshToken)) {
-            source.useVrOauth2(refreshToken, config.getSkipInitialization());
+            source.useOauth2(OauthClient.VR, refreshToken);
             log.debug("Updated YouTube Android VR OAuth2 refresh token to \"{}\"", refreshToken);
         }
     }

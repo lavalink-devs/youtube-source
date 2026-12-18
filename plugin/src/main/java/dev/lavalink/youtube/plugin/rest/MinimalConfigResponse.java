@@ -1,6 +1,7 @@
 package dev.lavalink.youtube.plugin.rest;
 
 import dev.lavalink.youtube.YoutubeAudioSourceManager;
+import dev.lavalink.youtube.oauth.OauthClient;
 import org.jetbrains.annotations.Nullable;
 
 public class MinimalConfigResponse {
@@ -16,6 +17,6 @@ public class MinimalConfigResponse {
     }
 
     public static MinimalConfigResponse fromVr(YoutubeAudioSourceManager sourceManager) {
-        return new MinimalConfigResponse(sourceManager.getVrOauth2RefreshToken());
+        return new MinimalConfigResponse(sourceManager.getOauth2Handler().getToken(OauthClient.VR).getRefreshToken());
     }
 }
