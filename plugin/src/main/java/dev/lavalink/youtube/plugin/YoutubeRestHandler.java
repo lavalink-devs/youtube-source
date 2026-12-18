@@ -11,7 +11,6 @@ import dev.lavalink.youtube.clients.skeleton.Client;
 import dev.lavalink.youtube.oauth.OauthClient;
 import dev.lavalink.youtube.oauth.OauthToken;
 import dev.lavalink.youtube.plugin.rest.MinimalConfigRequest;
-import dev.lavalink.youtube.plugin.rest.MinimalConfigResponse;
 import dev.lavalink.youtube.track.YoutubePersistentHttpStream;
 import dev.lavalink.youtube.track.format.StreamFormat;
 import dev.lavalink.youtube.track.format.TrackFormats;
