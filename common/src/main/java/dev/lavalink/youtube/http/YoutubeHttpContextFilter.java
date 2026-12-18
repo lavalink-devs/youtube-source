@@ -4,6 +4,9 @@ import com.sedmelluq.discord.lavaplayer.tools.http.HttpContextRetryCounter;
 import com.sedmelluq.discord.lavaplayer.tools.io.HttpClientTools;
 import com.sedmelluq.discord.lavaplayer.tools.DataFormatTools;
 import dev.lavalink.youtube.clients.skeleton.Client;
+import dev.lavalink.youtube.oauth.InjectedToken;
+import dev.lavalink.youtube.oauth.OauthClient;
+import dev.lavalink.youtube.oauth.YoutubeOauth2Handler;
 import org.apache.http.HttpResponse;
 import org.apache.http.client.CookieStore;
 import org.apache.http.client.methods.HttpUriRequest;
@@ -14,8 +17,9 @@ import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import static dev.lavalink.youtube.http.YoutubeOauth2Handler.OAUTH_INJECT_CONTEXT_ATTRIBUTE;
-import static dev.lavalink.youtube.http.YoutubeOauth2Handler.VR_OAUTH_INJECT_CONTEXT_ATTRIBUTE;
+import java.util.ArrayList;
+
+import static dev.lavalink.youtube.oauth.OauthConstants.OAUTH_INJECT_CONTEXT_ATTRIBUTE;
 
 public class YoutubeHttpContextFilter extends BaseYoutubeHttpContextFilter {
   private static final Logger log = LoggerFactory.getLogger(YoutubeHttpContextFilter.class);
@@ -29,7 +33,6 @@ public class YoutubeHttpContextFilter extends BaseYoutubeHttpContextFilter {
 
   private YoutubeAccessTokenTracker tokenTracker;
   private YoutubeOauth2Handler oauth2Handler;
-  private YoutubeOauth2Handler vrOauth2Handler;
 
   private String remoteCipherPass;
   private String remoteCipherUserAgent;
@@ -41,10 +44,6 @@ public class YoutubeHttpContextFilter extends BaseYoutubeHttpContextFilter {
 
   public void setOauth2Handler(@NotNull YoutubeOauth2Handler oauth2Handler) {
     this.oauth2Handler = oauth2Handler;
-  }
-
-  public void setVrOauth2Handler(@NotNull YoutubeOauth2Handler vrOauth2Handler) {
-    this.vrOauth2Handler = vrOauth2Handler;
   }
 
   public void setCipherConfig(@Nullable String remotePass,
@@ -119,13 +118,19 @@ public class YoutubeHttpContextFilter extends BaseYoutubeHttpContextFilter {
         OauthClient oauthClient = context.getAttribute(Client.OAUTH_CLIENT_TYPE_ATTRIBUTE, OauthClient.class);
 
         // Look at the userdata for any provided oauth-token
-        String injectAttribute = oauthClient == OauthClient.VR ? VR_OAUTH_INJECT_CONTEXT_ATTRIBUTE : OAUTH_INJECT_CONTEXT_ATTRIBUTE;
-        String oauthToken = context.getAttribute(injectAttribute, String.class);
+        @SuppressWarnings("unchecked")
+        ArrayList<InjectedToken> oauthTokens = (ArrayList<InjectedToken>) context.getAttribute(OAUTH_INJECT_CONTEXT_ATTRIBUTE, ArrayList.class);
+
+        // match a token for the given oauth client to make sure we're not misusing tokens
+        InjectedToken matchedToken = oauthTokens != null
+            ? oauthTokens.stream().filter(it -> it.getClientType() == oauthClient).findFirst().orElse(null)
+            : null;
+
         // only apply the token to /player requests.
-        if (oauthToken != null && !oauthToken.isEmpty()) {
-          oauth2Handler.applyToken(request, oauthToken);
+        if (matchedToken != null) { // check whether we have an overridden (per-track) access token
+          oauth2Handler.applyToken(request, matchedToken.getAccessToken());
         } else {
-          (oauthClient == OauthClient.VR ? vrOauth2Handler : oauth2Handler).applyToken(request);
+          oauth2Handler.applyToken(request, oauthClient);
         }
 
         // complements above fix, ensure we consume this attribute when we use it to ensure it doesn't leak

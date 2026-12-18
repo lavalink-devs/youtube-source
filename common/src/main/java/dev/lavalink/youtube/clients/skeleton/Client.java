@@ -9,7 +9,7 @@ import com.sedmelluq.discord.lavaplayer.track.AudioTrackInfo;
 import dev.lavalink.youtube.CannotBeLoaded;
 import dev.lavalink.youtube.YoutubeAudioSourceManager;
 import dev.lavalink.youtube.clients.ClientOptions;
-import dev.lavalink.youtube.http.OauthClient;
+import dev.lavalink.youtube.oauth.OauthClient;
 import dev.lavalink.youtube.track.format.TrackFormats;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -216,17 +216,11 @@ public interface Client {
     }
 
     /**
-     * @return True, if this client supports account linking via OAuth (i.e. TV)
+     * @return The OAuth client this client authenticates with (i.e. TV), or {@code null} if unsupported.
      */
-    default boolean supportsOAuth() {
-        return false;
-    }
-
-    /**
-     * @return The OAuth client this client authenticates with, if {@link #supportsOAuth()} (i.e. TV)
-     */
+    @Nullable
     default OauthClient getOauthClient() {
-        return OauthClient.TV;
+        return null;
     }
 
     default boolean requirePlayerScript() {

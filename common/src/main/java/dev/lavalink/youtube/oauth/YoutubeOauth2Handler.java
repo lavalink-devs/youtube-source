@@ -1,4 +1,4 @@
-package dev.lavalink.youtube.http;
+package dev.lavalink.youtube.oauth;
 
 import com.grack.nanojson.JsonWriter;
 import com.sedmelluq.discord.lavaplayer.tools.DataFormatTools;
@@ -7,73 +7,76 @@ import com.sedmelluq.discord.lavaplayer.tools.JsonBrowser;
 import com.sedmelluq.discord.lavaplayer.tools.io.HttpClientTools;
 import com.sedmelluq.discord.lavaplayer.tools.io.HttpInterface;
 import com.sedmelluq.discord.lavaplayer.tools.io.HttpInterfaceManager;
+import com.sun.org.apache.xpath.internal.axes.ChildTestIterator;
 import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpPost;
 import org.apache.http.client.methods.HttpUriRequest;
 import org.apache.http.client.protocol.HttpClientContext;
 import org.apache.http.entity.ContentType;
 import org.apache.http.entity.StringEntity;
+import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.util.HashMap;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+
+import static dev.lavalink.youtube.oauth.OauthConstants.OAUTH_FETCH_CONTEXT_ATTRIBUTE;
 
 public class YoutubeOauth2Handler {
     private static final Logger log = LoggerFactory.getLogger(YoutubeOauth2Handler.class);
     private static int fetchErrorLogCount = 0;
 
-    private static final String OAUTH_FETCH_CONTEXT_ATTRIBUTE = "yt-oauth";
-    public static final String OAUTH_INJECT_CONTEXT_ATTRIBUTE = "yt-oauth-token";
-    public static final String VR_OAUTH_INJECT_CONTEXT_ATTRIBUTE = "yt-oauth-vr-token";
-
     private final HttpInterfaceManager httpInterfaceManager;
-    private final OauthClient oauthClient;
+    private final HashMap<OauthClient, OauthToken> tokens;
 
-    private boolean enabled;
-    private String refreshToken;
-
-    private String tokenType;
-    private String accessToken;
-    private long tokenExpires;
-
-    public YoutubeOauth2Handler(HttpInterfaceManager httpInterfaceManager, OauthClient oauthClient) {
+    public YoutubeOauth2Handler(HttpInterfaceManager httpInterfaceManager) {
         this.httpInterfaceManager = httpInterfaceManager;
-        this.oauthClient = oauthClient;
+        this.tokens = new HashMap<>();
     }
 
-    public void setRefreshToken(@Nullable String refreshToken, boolean skipInitialization) {
-        this.refreshToken = refreshToken;
-        this.tokenExpires = System.currentTimeMillis();
-        this.accessToken = null;
-
-        if (!DataFormatTools.isNullOrEmpty(refreshToken)) {
-            refreshAccessToken(true);
-
-            // if refreshAccessToken() fails, enabled will never be flipped, so we don't use
-            // oauth tokens erroneously.
-            enabled = true;
-            return;
-        }
-
-        if (!skipInitialization) {
-            initializeAccessToken();
-        }
+    public void initialize(@NotNull OauthClient client) {
+        initializeAccessToken(client);
     }
 
-    public boolean hasAccessToken() {
-        return accessToken != null;
+    /**
+     * Sets the refresh token for the given client. This replaces any existing token assigned to
+     * the given {@link OauthClient}.
+     * @param clientType The type of client to assign the refresh token to.
+     *                   If the token did not originate from the given OAuth client, this may trigger
+     *                   an exception when trying to generate an access token.
+     * @param refreshToken The refresh token to use for generating access tokens.
+     */
+    public void setRefreshToken(@NotNull OauthClient clientType, @NotNull String refreshToken) {
+        setRefreshToken(new OauthToken(clientType, refreshToken));
     }
 
-    public boolean shouldRefreshAccessToken() {
-        return enabled && !DataFormatTools.isNullOrEmpty(refreshToken) && (DataFormatTools.isNullOrEmpty(accessToken) || System.currentTimeMillis() >= tokenExpires);
+    /**
+     * Sets a refresh token for use with this source. If a token already exists for the
+     * associated {@link OauthClient}, it will be replaced.
+     * @param token The token to assign to this source.
+     */
+    public void setRefreshToken(@NotNull OauthToken token) {
+        refreshAccessToken(token, true);
+        // refresh here and assign if successful
+        tokens.put(token.getClientType(), token);
+    }
+
+    /**
+     * Removes the refresh token for the given client, if one is assigned.
+     * @param client The client to remove the token for.
+     */
+    public void removeRefreshToken(@NotNull OauthClient client) {
+        tokens.remove(client);
     }
 
     @Nullable
-    public String getRefreshToken() {
-        return refreshToken;
+    public OauthToken getToken(@NotNull OauthClient client) {
+        return tokens.get(client);
     }
 
     public boolean isOauthFetchContext(HttpClientContext context) {
@@ -83,11 +86,11 @@ public class YoutubeOauth2Handler {
     /**
      * Makes a request to YouTube for a device code that users can then authorise to allow
      * this source to make requests using an account access token.
-     * This will begin the oauth flow. If a refresh token is present, {@link #refreshAccessToken(boolean)} should
+     * This will begin the oauth flow. If a refresh token is present, {@link #refreshAccessToken(OauthToken, boolean)} should
      * be used instead.
      */
-    private void initializeAccessToken() {
-        JsonBrowser response = fetchDeviceCode();
+    private void initializeAccessToken(@NotNull OauthClient client) {
+        JsonBrowser response = fetchDeviceCode(client);
 
         log.debug("fetch device code response: {}", response.format());
 
@@ -98,11 +101,14 @@ public class YoutubeOauth2Handler {
 
         log.info("==================================================");
         log.info("!!! DO NOT AUTHORISE WITH YOUR MAIN ACCOUNT, USE A BURNER !!!");
-        log.info("OAUTH INTEGRATION ({}): To give youtube-source access to your account, go to {} and enter code {}", oauthClient, verificationUrl, userCode);
+        log.info("OAUTH INTEGRATION ({}): To give youtube-source access to your account, go to {} and enter code {}", client, verificationUrl, userCode);
         log.info("!!! DO NOT AUTHORISE WITH YOUR MAIN ACCOUNT, USE A BURNER !!!");
         log.info("==================================================");
 
-        Thread pollThread = new Thread(() -> pollForToken(deviceCode, interval == 0 ? 5000 : interval), "youtube-source-token-poller");
+        Thread pollThread = new Thread(
+            () -> pollForToken(client, deviceCode, interval == 0 ? 5000 : interval),
+            "youtube-source-token-poller-" + client.name().toLowerCase(Locale.ROOT)
+        );
         pollThread.setDaemon(true);
         pollThread.start();
     }
@@ -112,14 +118,14 @@ public class YoutubeOauth2Handler {
      * The returned payload will contain a user code and a device code, as well as a recommended poll interval,
      * which must be used to complete the flow.
      */
-    public JsonBrowser fetchDeviceCode() {
+    public JsonBrowser fetchDeviceCode(@NotNull OauthClient client) {
         // @formatter:off
         String requestJson = JsonWriter.string()
             .object()
-                .value("client_id", oauthClient.getClientId())
-                .value("scope", oauthClient.getScopes())
+                .value("client_id", client.getClientId())
+                .value("scope", client.getScopes())
                 .value("device_id", UUID.randomUUID().toString().replace("-", ""))
-                .value("device_model", oauthClient.getDeviceModel())
+                .value("device_model", client.getDeviceModel())
             .end()
             .done();
         // @formatter:on
@@ -140,20 +146,20 @@ public class YoutubeOauth2Handler {
     /**
      * Retrieve a refresh token from a given device code. This might not yield a successful response
      * if the OAuth flow for the given device code has not yet been completed, or the device code is invalid.
-     * @param deviceCode The device code obtained from {@link #fetchDeviceCode()}
+     * @param deviceCode The device code obtained from {@link #fetchDeviceCode(OauthClient)}
      */
-    public JsonBrowser fetchRefreshToken(String deviceCode) throws IOException {
+    public JsonBrowser fetchRefreshToken(@NotNull OauthClient client, @NotNull String deviceCode) throws IOException {
         try (HttpInterface httpInterface = getHttpInterface()) {
-            return fetchRefreshToken(httpInterface, deviceCode);
+            return fetchRefreshToken(httpInterface, client, deviceCode);
         }
     }
 
-    private JsonBrowser fetchRefreshToken(HttpInterface httpInterface, String deviceCode) throws IOException {
+    private JsonBrowser fetchRefreshToken(@NotNull HttpInterface httpInterface, @NotNull OauthClient client, @NotNull String deviceCode) throws IOException {
         // @formatter:off
         String requestJson = JsonWriter.string()
             .object()
-                .value("client_id", oauthClient.getClientId())
-                .value("client_secret", oauthClient.getClientSecret())
+                .value("client_id", client.getClientId())
+                .value("client_secret", client.getClientSecret())
                 .value("code", deviceCode)
                 .value("grant_type", "http://oauth.net/grant_type/device/1.0")
             .end()
@@ -174,11 +180,11 @@ public class YoutubeOauth2Handler {
         }
     }
 
-    private void pollForToken(String deviceCode, long interval) {
+    private void pollForToken(@NotNull OauthClient client, @NotNull String deviceCode, long interval) {
         try (HttpInterface httpInterface = getHttpInterface()) {
             while (true) {
                 try {
-                    JsonBrowser response = fetchRefreshToken(httpInterface, deviceCode);
+                    JsonBrowser response = fetchRefreshToken(httpInterface, client, deviceCode);
 
                     if (!response.get("error").isNull()) {
                         String error = response.get("error").text();
@@ -189,10 +195,10 @@ public class YoutubeOauth2Handler {
                                 Thread.sleep(interval);
                                 continue;
                             case "expired_token":
-                                log.error("OAUTH INTEGRATION ({}): The device token has expired. OAuth integration has been canceled.", oauthClient);
+                                log.error("OAUTH INTEGRATION ({}): The device token has expired. OAuth integration has been canceled.", client);
                                 break;
                             case "access_denied":
-                                log.error("OAUTH INTEGRATION ({}): Account linking was denied. OAuth integration has been canceled.", oauthClient);
+                                log.error("OAUTH INTEGRATION ({}): Account linking was denied. OAuth integration has been canceled.", client);
                                 break;
                             default:
                                 log.error("Unhandled OAuth2 error: {}", error);
@@ -202,9 +208,10 @@ public class YoutubeOauth2Handler {
                         return;
                     }
 
-                    updateTokens(response);
-                    log.info("OAUTH INTEGRATION ({}): Token retrieved successfully. Store your refresh token as this can be reused. ({})", oauthClient, refreshToken);
-                    enabled = true;
+                    String refreshToken = response.get("refresh_token").text();
+                    OauthToken token = new OauthToken(client, refreshToken);
+                    updateTokens(token, response);
+                    log.info("OAUTH INTEGRATION ({}): Token retrieved successfully. Store your refresh token as this can be reused. ({})", client, refreshToken);
                     return;
                 } catch (InterruptedException | RuntimeException e) {
                     log.error("Failed to fetch OAuth2 token response", e);
@@ -221,32 +228,26 @@ public class YoutubeOauth2Handler {
      * @param force Whether to forcefully renew the access token, even if it doesn't necessarily
      *              need to be refreshed yet.
      */
-    public void refreshAccessToken(boolean force) {
+    public void refreshAccessToken(OauthToken token, boolean force) {
         log.debug("Refreshing access token (force: {})", force);
 
-        if (DataFormatTools.isNullOrEmpty(refreshToken)) {
-            throw new IllegalStateException("Cannot fetch access token without a refresh token!");
-        }
-
-        if (!shouldRefreshAccessToken() && !force) {
+        if (!token.shouldRefresh() && !force) {
             log.debug("Access token does not need to be refreshed yet.");
             return;
         }
 
         synchronized (this) {
-            if (DataFormatTools.isNullOrEmpty(refreshToken)) {
-                throw new IllegalStateException("Cannot fetch access token without a refresh token!");
-            }
-
-            if (!shouldRefreshAccessToken() && !force) {
+            if (!token.shouldRefresh() && !force) {
                 log.debug("Access token does not need to be refreshed yet.");
                 return;
             }
 
-            JsonBrowser json = createNewAccessToken(refreshToken);
-            updateTokens(json);
+            JsonBrowser json = createNewAccessToken(token);
+            updateTokens(token, json);
             log.info("YouTube access token refreshed successfully");
-            log.debug("YouTube access token is {} and refresh token is {}. Access token expires in {} seconds.", accessToken, refreshToken, json.get("expires_in").asLong(300));
+            // whilst perhaps not best policy, tokens are logged for indirect users (Lavalink), where it's not convenient to view these
+            // through anything but the logs.
+            log.debug("YouTube access token is {} and refresh token is {}. Access token expires in {} seconds.", token.getAccessToken(), token.getRefreshToken(), json.get("expires_in").asLong(300));
         }
     }
 
@@ -254,16 +255,18 @@ public class YoutubeOauth2Handler {
     /**
      * Executes the HTTP request to refresh the access token and returns the response.
      *
-     * @param refreshToken The refresh token to be included in the request.
+     * @param token The token to use for generating an access token.
      * @return The JSON response as a JsonObject.
      */
-    public JsonBrowser createNewAccessToken(String refreshToken) {
+    public JsonBrowser createNewAccessToken(OauthToken token) {
+        OauthClient client = token.getClientType();
+
         // @formatter:off
         String requestJson = JsonWriter.string()
             .object()
-                .value("client_id", oauthClient.getClientId())
-                .value("client_secret", oauthClient.getClientSecret())
-                .value("refresh_token", refreshToken)
+                .value("client_id", client.getClientId())
+                .value("client_secret", client.getClientSecret())
+                .value("refresh_token", token.getRefreshToken())
                 .value("grant_type", "refresh_token")
             .end()
             .done();
@@ -288,28 +291,32 @@ public class YoutubeOauth2Handler {
         }
     }
 
-    private void updateTokens(JsonBrowser json) {
+    private void updateTokens(OauthToken token, JsonBrowser json) {
         JsonBrowser newRefreshToken = json.get("refresh_token");
 
         long tokenLifespan = json.get("expires_in").asLong(300);
-        tokenType = json.get("token_type").text();
-        accessToken = json.get("access_token").text();
-        refreshToken = newRefreshToken.isNull() ? refreshToken : newRefreshToken.text();
-        tokenExpires = System.currentTimeMillis() + (tokenLifespan * 1000) - 60000;
+        String tokenType = json.get("token_type").text();
+        String accessToken = json.get("access_token").text();
+        String refreshToken = newRefreshToken.isNull() ? token.getRefreshToken() : newRefreshToken.text();
+        long tokenExpires = System.currentTimeMillis() + (tokenLifespan * 1000) - 60000;
+
+        token.setAccessToken(accessToken, tokenType, tokenExpires);
 
         log.debug("OAuth access token is {} and refresh token is {}. Access token expires in {} seconds.", accessToken, refreshToken, tokenLifespan);
     }
 
-    public void applyToken(HttpUriRequest request) {
-        if (!enabled || DataFormatTools.isNullOrEmpty(refreshToken)) {
+    public void applyToken(HttpUriRequest request, OauthClient client) {
+        OauthToken token = getToken(client);
+
+        if (token == null) {
             return;
         }
 
-        if (shouldRefreshAccessToken()) {
+        if (token.shouldRefresh()) {
             log.debug("Access token has expired, refreshing...");
 
             try {
-                refreshAccessToken(false);
+                refreshAccessToken(token, false);
             } catch (Throwable t) {
                 if (++fetchErrorLogCount <= 3) {
                     // log fetch errors up to 3 consecutive times to avoid spamming logs. in theory requests can still be made
@@ -321,7 +328,7 @@ public class YoutubeOauth2Handler {
                 }
 
                 // retry in 15 seconds to avoid spamming YouTube with requests.
-                tokenExpires = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(15);
+                token.deferTokenRefresh();
                 return;
             }
 
@@ -329,9 +336,10 @@ public class YoutubeOauth2Handler {
         }
 
         // check again to ensure updating worked as expected.
-        if (accessToken != null && tokenType != null && System.currentTimeMillis() < tokenExpires) {
-            log.debug("Using oauth authorization header with value \"{} {}\"", tokenType, accessToken);
-            request.setHeader("Authorization", String.format("%s %s", tokenType, accessToken));
+        if (token.isValid()) {
+            String headerValue = String.format("%s %s", token.getTokenType(), token.getAccessToken());
+            log.debug("Using oauth authorization header with value \"{}\"", headerValue);
+            request.setHeader("Authorization", headerValue);
         }
     }
 

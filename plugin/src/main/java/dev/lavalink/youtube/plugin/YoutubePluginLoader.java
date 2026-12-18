@@ -12,6 +12,7 @@ import dev.lavalink.youtube.YoutubeSource;
 import dev.lavalink.youtube.YoutubeSourceOptions;
 import dev.lavalink.youtube.clients.ClientOptions;
 import dev.lavalink.youtube.clients.skeleton.Client;
+import dev.lavalink.youtube.oauth.OauthClient;
 import lavalink.server.config.RateLimitConfig;
 import lavalink.server.config.ServerConfig;
 import org.slf4j.Logger;
@@ -210,6 +211,9 @@ public class YoutubePluginLoader implements AudioPlayerManagerConfiguration {
             source.setPlaylistPageCount(playlistLoadLimit);
         }
 
+        // TODO: This needs an 'Initialization' entry point so that Lavalink users can generate refresh tokens!
+        // TODO: Check config layout.
+
         if (youtubeConfig != null && youtubeConfig.getOauth() != null) {
             YoutubeOauthConfig oauthConfig = youtubeConfig.getOauth();
 
@@ -218,15 +222,13 @@ public class YoutubePluginLoader implements AudioPlayerManagerConfiguration {
                 YoutubeOauthClientsConfig vrConfig = oauthConfig.getVr();
 
                 if (tvConfig != null) {
-                    log.debug("Configuring youtube oauth integration with token: \"{}\" skipInitialization: {}", tvConfig.getRefreshToken(), tvConfig.getSkipInitialization());
-                    source.useOauth2(tvConfig.getRefreshToken(), tvConfig.getSkipInitialization());
-                } else if (vrConfig == null) {
-                    source.useOauth2(null, false);
+                    log.debug("Configuring 'TV' OAuth integration with token: \"{}\"", tvConfig.getRefreshToken());
+                    source.useOauth2(OauthClient.TV, tvConfig.getRefreshToken());
                 }
 
                 if (vrConfig != null) {
-                    log.debug("Configuring youtube android vr oauth integration with token: \"{}\" skipInitialization: {}", vrConfig.getRefreshToken(), vrConfig.getSkipInitialization());
-                    source.useVrOauth2(vrConfig.getRefreshToken(), vrConfig.getSkipInitialization());
+                    log.debug("Configuring 'VR' OAuth integration with token: \"{}\"", vrConfig.getRefreshToken());
+                    source.useOauth2(OauthClient.VR, vrConfig.getRefreshToken());
                 }
             }
         }

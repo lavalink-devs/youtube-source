@@ -7,6 +7,7 @@ import com.sedmelluq.discord.lavaplayer.track.AudioItem;
 import dev.lavalink.youtube.CannotBeLoaded;
 import dev.lavalink.youtube.YoutubeAudioSourceManager;
 import dev.lavalink.youtube.clients.skeleton.StreamingNonMusicClient;
+import dev.lavalink.youtube.oauth.OauthClient;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -52,8 +53,8 @@ public class Tv extends StreamingNonMusicClient {
     }
 
     @Override
-    public boolean supportsOAuth() {
-        return true;
+    public OauthClient getOauthClient() {
+        return OauthClient.TV;
     }
 
     @Override

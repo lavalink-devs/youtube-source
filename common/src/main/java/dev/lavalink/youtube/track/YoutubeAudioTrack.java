@@ -16,6 +16,8 @@ import dev.lavalink.youtube.*;
 import dev.lavalink.youtube.UrlTools.UrlInfo;
 import dev.lavalink.youtube.cipher.ScriptExtractionException;
 import dev.lavalink.youtube.clients.skeleton.Client;
+import dev.lavalink.youtube.oauth.InjectedToken;
+import dev.lavalink.youtube.oauth.OauthClient;
 import dev.lavalink.youtube.track.format.StreamFormat;
 import dev.lavalink.youtube.track.format.TrackFormats;
 import org.apache.http.Header;
@@ -37,8 +39,7 @@ import java.util.Map;
 import static com.sedmelluq.discord.lavaplayer.container.Formats.MIME_AUDIO_WEBM;
 import static com.sedmelluq.discord.lavaplayer.tools.DataFormatTools.decodeUrlEncodedItems;
 import static com.sedmelluq.discord.lavaplayer.tools.Units.CONTENT_LENGTH_UNKNOWN;
-import static dev.lavalink.youtube.http.YoutubeOauth2Handler.OAUTH_INJECT_CONTEXT_ATTRIBUTE;
-import static dev.lavalink.youtube.http.YoutubeOauth2Handler.VR_OAUTH_INJECT_CONTEXT_ATTRIBUTE;
+import static dev.lavalink.youtube.oauth.OauthConstants.OAUTH_INJECT_CONTEXT_ATTRIBUTE;
 
 /**
  * Audio track that handles processing Youtube videos as audio tracks.
@@ -78,13 +79,21 @@ public class YoutubeAudioTrack extends DelegatedAudioTrack {
 
         if (userData != null) {
           JsonBrowser jsonUserData = JsonBrowser.parse(userData.toString());
+          ArrayList<InjectedToken> tokens = new ArrayList<>();
 
+          // only one token may be set per track. maybe in future this can take a list of tokens.
+          // what i don't really want is multiple user data fields for each client, so maybe a format like...
+          // "tv=abcdef123456,vr=abcdef123456"
           if (!jsonUserData.get("oauth-token").isNull()) {
-            httpInterface.getContext().setAttribute(OAUTH_INJECT_CONTEXT_ATTRIBUTE, jsonUserData.get("oauth-token").text());
+            tokens.add(new InjectedToken(OauthClient.TV, jsonUserData.get("oauth-token").text()));
           }
 
           if (!jsonUserData.get("vr-oauth-token").isNull()) {
-            httpInterface.getContext().setAttribute(VR_OAUTH_INJECT_CONTEXT_ATTRIBUTE, jsonUserData.get("vr-oauth-token").text());
+            tokens.add(new InjectedToken(OauthClient.TV, jsonUserData.get("vr-oauth-token").text()));
+          }
+
+          if (!tokens.isEmpty()) {
+            httpInterface.getContext().setAttribute(OAUTH_INJECT_CONTEXT_ATTRIBUTE, tokens);
           }
         }
       } catch (IOException e) {
@@ -98,7 +107,6 @@ public class YoutubeAudioTrack extends DelegatedAudioTrack {
           continue;
         }
 
-        httpInterface.getContext().setAttribute(Client.OAUTH_CLIENT_ATTRIBUTE, client.supportsOAuth());
         httpInterface.getContext().setAttribute(Client.OAUTH_CLIENT_TYPE_ATTRIBUTE, client.getOauthClient());
 
         try {
