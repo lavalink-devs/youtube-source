@@ -72,27 +72,30 @@ public class YoutubeOauth2Handler {
      *                   If the token did not originate from the given OAuth client, this may trigger
      *                   an exception when trying to generate an access token.
      * @param refreshToken The refresh token to use for generating access tokens.
+     * @return {@code} true, if the token was added. Otherwise, {@code false}.
      */
-    public void addRefreshToken(@NotNull OauthClient clientType, @NotNull String refreshToken) {
-        addRefreshToken(new OauthToken(clientType, refreshToken));
+    public boolean addRefreshToken(@NotNull OauthClient clientType, @NotNull String refreshToken) {
+        return addRefreshToken(new OauthToken(clientType, refreshToken));
     }
 
     /**
      * Sets a refresh token for use with this source. If a token already exists for the
      * associated {@link OauthClient}, it will be replaced.
      * @param token The token to assign to this source.
+     * @return {@code} true, if the token was added. Otherwise, {@code false}.
      */
-    public void addRefreshToken(@NotNull OauthToken token) {
+    public boolean addRefreshToken(@NotNull OauthToken token) {
         ArrayList<OauthToken> tokens = clientTokens.computeIfAbsent(token.getClientType(), unused -> new ArrayList<>());
 
         if (tokens.stream().anyMatch(it -> Objects.equals(it.getRefreshToken(), token.getRefreshToken()))) {
             log.debug("Not adding token to list, it already exists.");
-            return;
+            return false;
         }
 
         // refresh here and assign if successful
         refreshAccessToken(token, true);
         tokens.add(token);
+        return true;
     }
 
     /**
