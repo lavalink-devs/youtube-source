@@ -178,16 +178,15 @@ public class YoutubeAudioSourceManager implements AudioSourceManager {
     }
 
     /**
-     * Instructs this source to use Oauth2 integration.
-     * {@code null} is valid and will kickstart the oauth process.
-     * Providing a refresh token will likely skip having to authenticate your account prior to making requests,
-     * as long as the provided token is still valid.
+     * Instructs this source to use Oauth2 integration for the given client.
+     * This will add the token to the list. You may add multiple (unique) refresh tokens.
+     * If the refresh token errors whilst trying to get an access token, it will not be used.
      * @param clientType The client to use to generate access tokens for the given refresh token.
      *                   If this is incorrect, this may cause errors when trying to generate an access token.
      * @param refreshToken The token to use for generating access tokens.
      */
     public void useOauth2(@NotNull OauthClient clientType, @NotNull String refreshToken) {
-        oauth2Handler.setRefreshToken(clientType, refreshToken);
+        oauth2Handler.addRefreshToken(clientType, refreshToken);
         warnIfUnusedOauthClient(clientType);
     }
 
@@ -236,7 +235,7 @@ public class YoutubeAudioSourceManager implements AudioSourceManager {
                 }
 
                 boolean shouldLogOauthWarning = !loggedOauthClientNoAccountWarning && client.getOauthClient() != null &&
-                    oauth2Handler.getToken(client.getOauthClient()) == null && client.getOptions().getPlayback();
+                    !oauth2Handler.getTokens(client.getOauthClient()).isEmpty() && client.getOptions().getPlayback();
 
                 if (shouldLogOauthWarning) {
                     loggedOauthClientNoAccountWarning = true;

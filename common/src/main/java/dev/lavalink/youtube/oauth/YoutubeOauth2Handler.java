@@ -14,30 +14,55 @@ import org.apache.http.entity.ContentType;
 import org.apache.http.entity.StringEntity;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.UnmodifiableView;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.util.HashMap;
-import java.util.Locale;
-import java.util.UUID;
+import java.util.*;
 
 import static dev.lavalink.youtube.oauth.OauthConstants.OAUTH_FETCH_CONTEXT_ATTRIBUTE;
 
 public class YoutubeOauth2Handler {
     private static final Logger log = LoggerFactory.getLogger(YoutubeOauth2Handler.class);
+    private static final ArrayList<OauthToken> EMPTY_LIST = new ArrayList<>();
     private static int fetchErrorLogCount = 0;
 
     private final HttpInterfaceManager httpInterfaceManager;
-    private final HashMap<OauthClient, OauthToken> tokens;
+    private final HashMap<OauthClient, ArrayList<OauthToken>> clientTokens;
+    private final Dice<OauthClient> dice;
 
     public YoutubeOauth2Handler(@NotNull HttpInterfaceManager httpInterfaceManager) {
         this.httpInterfaceManager = httpInterfaceManager;
-        this.tokens = new HashMap<>();
+        this.clientTokens = new HashMap<>();
+        this.dice = new Dice<>(OauthClient.values().length);
     }
 
+    /**
+     * Trigger the OAuth flow process for the given OAuth client.
+     * This will allow you to obtain a refresh token, which can be used to generate access tokens.
+     * This entry point will begin the flow via log output. If you want control over the flow, consider
+     * using {@link #fetchDeviceCode(OauthClient)} instead, followed by {@link #fetchRefreshToken(OauthClient, String)}.
+     * @param client The client to initialize the OAuth flow for.
+     */
     public void initialize(@NotNull OauthClient client) {
         initializeAccessToken(client);
+    }
+
+    /**
+     * Sets token access policy.
+     * When random is {@code true}, tokens are used randomly.
+     * When random is {@code false}, tokens are used sequentially (in the order they are added.)
+     * The default behavior is to use tokens sequentially. There's no major advantage to using either
+     * policy, but the choice exists. Tokens are still used based on the request type (i.e. the oauth client
+     * being used at the time of the request.)
+     * This setting does not target a specific group of tokens, but rather all of them. Each group is still assigned
+     * a unique counter. A group is defined as a list of tokens belonging to one {@link OauthClient}.
+     * Dice rolls yield unique values per roll, so a token should never be hit multiple times consecutively.
+     * @param random Whether to use tokens randomly.
+     */
+    public void setRandomTokens(boolean random) {
+        dice.setRandom(random);
     }
 
     /**
@@ -48,8 +73,8 @@ public class YoutubeOauth2Handler {
      *                   an exception when trying to generate an access token.
      * @param refreshToken The refresh token to use for generating access tokens.
      */
-    public void setRefreshToken(@NotNull OauthClient clientType, @NotNull String refreshToken) {
-        setRefreshToken(new OauthToken(clientType, refreshToken));
+    public void addRefreshToken(@NotNull OauthClient clientType, @NotNull String refreshToken) {
+        addRefreshToken(new OauthToken(clientType, refreshToken));
     }
 
     /**
@@ -57,10 +82,17 @@ public class YoutubeOauth2Handler {
      * associated {@link OauthClient}, it will be replaced.
      * @param token The token to assign to this source.
      */
-    public void setRefreshToken(@NotNull OauthToken token) {
-        refreshAccessToken(token, true);
+    public void addRefreshToken(@NotNull OauthToken token) {
+        ArrayList<OauthToken> tokens = clientTokens.computeIfAbsent(token.getClientType(), unused -> new ArrayList<>());
+
+        if (tokens.stream().anyMatch(it -> Objects.equals(it.getRefreshToken(), token.getRefreshToken()))) {
+            log.debug("Not adding token to list, it already exists.");
+            return;
+        }
+
         // refresh here and assign if successful
-        tokens.put(token.getClientType(), token);
+        refreshAccessToken(token, true);
+        tokens.add(token);
     }
 
     /**
@@ -68,12 +100,65 @@ public class YoutubeOauth2Handler {
      * @param client The client to remove the token for.
      */
     public void removeRefreshToken(@NotNull OauthClient client) {
-        tokens.remove(client);
+        clientTokens.remove(client);
     }
 
+    /**
+     * Removes the given token from any clients it's assigned to.
+     * @param token The token to remove.
+     */
+    public void removeRefreshToken(@NotNull OauthToken token) {
+        for (ArrayList<OauthToken> tokens : clientTokens.values()) {
+            tokens.remove(token);
+        }
+    }
+
+    /**
+     * Returns a list of all registered {@link OauthToken} mapped by their associated {@link OauthClient}.
+     * @return An unmodifiable view of all registered tokens.
+     */
+    @NotNull
+    @UnmodifiableView
+    public Map<OauthClient, List<OauthToken>> getTokens() {
+        HashMap<OauthClient, List<OauthToken>> copy = new HashMap<>();
+        clientTokens.forEach((client, list) -> copy.put(client, Collections.unmodifiableList(list)));
+        return Collections.unmodifiableMap(copy);
+    }
+
+    /**
+     * Returns a list of all registered {@link OauthToken} for the given {@link OauthClient}.
+     * @param client The client to get tokens for.
+     * @return An unmodifiable view of all registered tokens for the given client.
+     */
+    @NotNull
+    @UnmodifiableView
+    public List<OauthToken> getTokens(@NotNull OauthClient client) {
+        return Collections.unmodifiableList(clientTokens.getOrDefault(client, EMPTY_LIST));
+    }
+
+    /**
+     * Gets the next token for use with a request that requires OAuth credentials.
+     * @param client The client to get the next token for.
+     * @return The next client, or null if one could not be obtained.
+     */
     @Nullable
-    public OauthToken getToken(@NotNull OauthClient client) {
-        return tokens.get(client);
+    public OauthToken getNextToken(@NotNull OauthClient client) {
+        log.debug("Getting next token for client \"{}\"", client.name());
+
+        List<OauthToken> tokens = clientTokens.get(client);
+
+        if (tokens == null || tokens.isEmpty()) {
+            return null;
+        }
+
+        int nextToken = dice.roll(client, tokens.size());
+
+        if (nextToken >= tokens.size()) {
+            log.debug("Dice roll landed out of bounds, no token will be used for this request?");
+            return null;
+        }
+
+        return tokens.get(nextToken);
     }
 
     public boolean isOauthFetchContext(@NotNull HttpClientContext context) {
@@ -306,7 +391,7 @@ public class YoutubeOauth2Handler {
     }
 
     public void applyToken(@NotNull HttpUriRequest request, @NotNull OauthClient client) {
-        OauthToken token = getToken(client);
+        OauthToken token = getNextToken(client);
 
         if (token == null) {
             return;

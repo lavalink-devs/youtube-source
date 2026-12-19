@@ -27,6 +27,7 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 import java.io.IOException;
 import java.net.URI;
 import java.util.Arrays;
+import java.util.List;
 
 @Service
 @RestController
@@ -182,13 +183,13 @@ public class YoutubeRestHandler {
     }
 
     @GetMapping("/youtube")
-    public OauthToken getYoutubeConfig() {
-        return getYoutubeSource().getOauth2Handler().getToken(OauthClient.TV);
+    public List<OauthToken> getYoutubeConfig() {
+        return getYoutubeSource().getOauth2Handler().getTokens(OauthClient.TV);
     }
 
     @GetMapping("/youtube/vr")
-    public OauthToken getYoutubeVrConfig() {
-        return getYoutubeSource().getOauth2Handler().getToken(OauthClient.VR);
+    public List<OauthToken> getYoutubeVrConfig() {
+        return getYoutubeSource().getOauth2Handler().getTokens(OauthClient.VR);
     }
 
     @GetMapping("/youtube/oauth/{refreshToken}")
