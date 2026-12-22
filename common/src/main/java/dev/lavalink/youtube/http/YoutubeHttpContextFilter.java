@@ -110,13 +110,9 @@ public class YoutubeHttpContextFilter extends BaseYoutubeHttpContextFilter {
         context.removeAttribute(ATTRIBUTE_USER_AGENT_SPECIFIED);
       }
 
-      // fix: getAttribute is needed over removeAttribute as this renders subsequent requests where oauth is
-      //      required useless, because the attribute has already been removed.
-      boolean isRequestFromOauthedClient = context.getAttribute(Client.OAUTH_CLIENT_ATTRIBUTE) == Boolean.TRUE;
-
-      if (isRequestFromOauthedClient && Client.PLAYER_URL.equals(request.getURI().toString())) {
-        OauthClient oauthClient = context.getAttribute(Client.OAUTH_CLIENT_TYPE_ATTRIBUTE, OauthClient.class);
-
+      // Metadata and playback both set the OAuth client type, including null for anonymous clients.
+      OauthClient oauthClient = context.getAttribute(Client.OAUTH_CLIENT_TYPE_ATTRIBUTE, OauthClient.class);
+      if (oauthClient != null && Client.PLAYER_URL.equals(request.getURI().toString())) {
         // Look at the userdata for any provided oauth-token
         @SuppressWarnings("unchecked")
         ArrayList<InjectedToken> oauthTokens = (ArrayList<InjectedToken>) context.getAttribute(OAUTH_INJECT_CONTEXT_ATTRIBUTE, ArrayList.class);
@@ -133,11 +129,7 @@ public class YoutubeHttpContextFilter extends BaseYoutubeHttpContextFilter {
           oauth2Handler.applyToken(request, oauthClient);
         }
 
-        // complements above fix, ensure we consume this attribute when we use it to ensure it doesn't leak
-        // over into requests from non-oauth clients. This might be a dirty fix because this is assuming the
-        // context this attribute is attached, always hits the player endpoint once. May need to revise this
-        // in the future.
-        context.removeAttribute(Client.OAUTH_CLIENT_ATTRIBUTE);
+        // A subsequent request must select its own OAuth client.
         context.removeAttribute(Client.OAUTH_CLIENT_TYPE_ATTRIBUTE);
       }
     }
