@@ -236,6 +236,12 @@ source.useOauth2(OauthClient.TV /* or .VR */, "refresh token");
 
 // Android VR has its own refresh token. The parameters are the same.
 source.useOauth2(OauthClient.VR, "refresh token");
+
+// you can also exclude refresh tokens if they fail too many times (i.e. from being revoked)
+source.getOauth2Handler().setMaximumConsecutiveRefreshFails(3);
+
+// select between random or sequential token usage
+source.getOauth2Handler().setRandomTokens(true);
 ```
 
 ### Lavalink
@@ -247,6 +253,12 @@ plugins:
       # If you already have a refresh token/do not need to initialize a new refresh token, remove or comment out
       # the below line to disable the flow. After doing this, make sure your tokens are set up (see below.)
       initialize: "TV" # or "VR".
+      # The maximum number of times a token can fail to generate an access token before it is removed from rotation.
+      maxConsecutiveRefreshFailCount: 3
+      # False -> Sequential/round-robin
+      # True -> Tokens used at random.
+      # Tokens are guaranteed not to be hit consecutively under random use, unless there is only one token in the pool.
+      randomRotation: false
 
       # if you have a refresh token, you may set it below (make sure to uncomment the line to apply it).
       # setting a valid refresh token will skip the OAuth flow entirely. See above note on how to retrieve

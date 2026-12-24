@@ -13,6 +13,7 @@ import dev.lavalink.youtube.YoutubeSourceOptions;
 import dev.lavalink.youtube.clients.ClientOptions;
 import dev.lavalink.youtube.clients.skeleton.Client;
 import dev.lavalink.youtube.oauth.OauthClient;
+import dev.lavalink.youtube.oauth.YoutubeOauth2Handler;
 import lavalink.server.config.RateLimitConfig;
 import lavalink.server.config.ServerConfig;
 import org.slf4j.Logger;
@@ -218,14 +219,23 @@ public class YoutubePluginLoader implements AudioPlayerManagerConfiguration {
             YoutubeOauthConfig oauthConfig = youtubeConfig.getOauth();
 
             if (oauthConfig != null) {
+                YoutubeOauth2Handler oauth2Handler = source.getOauth2Handler();
                 OauthClient initialize = oauthConfig.getInitialize();
+                int maxConsecutiveRefreshFailCount = oauthConfig.getMaxConsecutiveRefreshFailCount();
                 List<String> tvConfig = oauthConfig.getTv();
                 List<String> vrConfig = oauthConfig.getVr();
 
                 if (initialize != null) {
                     log.info("Initializing OAuth flow using client \"{}\". Once the flow is complete and you have a refresh token, move it to your config, unset 'initialize' and reboot for your tokens to be used.", initialize.name());
-                    source.getOauth2Handler().initialize(initialize);
+                    oauth2Handler.initialize(initialize);
                 } else {
+                    if (maxConsecutiveRefreshFailCount >= -1) {
+                        log.info("Setting OAuth max consecutive refresh fail count to \"{}\"", maxConsecutiveRefreshFailCount);
+                        oauth2Handler.setMaximumConsecutiveRefreshFails(maxConsecutiveRefreshFailCount);
+                    }
+
+                    oauth2Handler.setRandomTokens(oauthConfig.getRandomRotation());
+
                     if (tvConfig != null) {
                         loadOauthTokens(source, OauthClient.TV, tvConfig);
                     }
