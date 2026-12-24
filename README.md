@@ -214,7 +214,7 @@ of efficacy. **You do _not_ need to use `poToken` with OAuth.**
 > USE WITH CAUTION!
 
 > [!NOTE]
-> You may need to set your log level for `dev.lavalink.youtube.http.YoutubeOauth2Handler` to `INFO`, to see additional information
+> You may need to set your log level for `dev.lavalink.youtube.oauth.YoutubeOauth2Handler` to `INFO`, to see additional information
 > within your terminal regarding completing the OAuth flow.
 
 > [!NOTE]
@@ -229,16 +229,13 @@ You can instruct `youtube-source` to use OAuth with the following:
 YoutubeAudioSourceManager source = new YoutubeAudioSourceManager();
 // This will trigger an OAuth flow, where you will be instructed to head to YouTube's OAuth page and input a code.
 // This is safe, as it only uses YouTube's official OAuth flow. No tokens are seen or stored by us.
-source.useOauth2(null, false);
+source.getOauth2Handler().initialize(OauthClient.TV /* or .VR */);
 
 // If you already have a refresh token, you can instruct the source to use it, skipping the OAuth flow entirely.
-// You can also set the `skipInitialization` parameter, which skips the OAuth flow. This should only be used
-// if you intend to supply a refresh token later on. You **must** either complete the OAuth flow or supply
-// a refresh token for OAuth integration to work.
-source.useOauth2("your refresh token", true);
+source.useOauth2(OauthClient.TV /* or .VR */, "refresh token");
 
 // Android VR has its own refresh token. The parameters are the same.
-source.useVrOauth2("your android vr refresh token", true);
+source.useOauth2(OauthClient.TV, "refresh token");
 ```
 
 ### Lavalink
@@ -247,22 +244,20 @@ plugins:
   youtube:
     enabled: true
     oauth:
-      # setting "enabled: true" is the bare minimum to get OAuth working.
-      enabled: true
+      # If you already have a refresh token/do not need to initialize a new refresh token, remove or comment out
+      # the below line to disable the flow. After doing this, make sure your tokens are set up (see below.)
+      initialize: "TV" # or "VR".
 
       # if you have a refresh token, you may set it below (make sure to uncomment the line to apply it).
       # setting a valid refresh token will skip the OAuth flow entirely. See above note on how to retrieve
       # your refreshToken. TV and Android VR use different refresh tokens.
-      #
-      # Set skipInitialization if you don't want the OAuth flow to be triggered, if you intend to supply a refresh
-      # token later. Initialization is skipped automatically if a valid refresh token is supplied. Leave it
-      # commented if you're completing the OAuth flow for the first time/do not have a refresh token.
-      # tv:
-      #   refreshToken: "paste your refresh token here if applicable"
-      #   skipInitialization: true
-      # vr:
-      #   refreshToken: "paste your refresh token here if applicable"
-      #   skipInitialization: true
+      tv:
+        - "your very cool refresh token number one"
+        - "wow multiple token support!"
+      vr:
+        - "same for vr too!"
+        - "as many tokens as you want!"
+
 ```
 
 ### Passing an oauth token from your client
