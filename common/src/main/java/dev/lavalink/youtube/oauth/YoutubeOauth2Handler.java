@@ -31,11 +31,13 @@ public class YoutubeOauth2Handler {
     private final HttpInterfaceManager httpInterfaceManager;
     private final HashMap<OauthClient, ArrayList<OauthToken>> clientTokens;
     private final Dice<OauthClient> dice;
+    private int maximumConsecutiveRefreshFailCount;
 
     public YoutubeOauth2Handler(@NotNull HttpInterfaceManager httpInterfaceManager) {
         this.httpInterfaceManager = httpInterfaceManager;
         this.clientTokens = new HashMap<>();
         this.dice = new Dice<>(OauthClient.values().length);
+        this.maximumConsecutiveRefreshFailCount = -1;
     }
 
     /**
@@ -114,6 +116,14 @@ public class YoutubeOauth2Handler {
         for (ArrayList<OauthToken> tokens : clientTokens.values()) {
             tokens.remove(token);
         }
+    }
+
+    public void setMaximumConsecutiveRefreshFails(int maximumConsecutiveRefreshFailCount) {
+        this.maximumConsecutiveRefreshFailCount = maximumConsecutiveRefreshFailCount;
+    }
+
+    public int getMaximumConsecutiveRefreshFailCount() {
+        return maximumConsecutiveRefreshFailCount;
     }
 
     /**
@@ -416,7 +426,24 @@ public class YoutubeOauth2Handler {
                 }
 
                 // retry in 15 seconds to avoid spamming YouTube with requests.
-                token.deferTokenRefresh();
+                token.markRefreshFailed();
+
+                if (maximumConsecutiveRefreshFailCount > -1 && token.getConsecutiveRefreshFails() >= maximumConsecutiveRefreshFailCount) {
+                    log.warn(
+                        "OAuth token \"{}\" has exceeded the maximum consecutive refresh fail count ({} > {}). It will be excluded from rotation.",
+                        token.getRefreshToken(),
+                        token.getConsecutiveRefreshFails(),
+                        maximumConsecutiveRefreshFailCount
+                    );
+
+                    removeRefreshToken(token);
+                } else {
+                    token.deferTokenRefresh();
+                }
+
+                // attempt to try another token if one is available
+                // this should return when a next token cannot be retrieved
+                applyToken(request, client);
                 return;
             }
 

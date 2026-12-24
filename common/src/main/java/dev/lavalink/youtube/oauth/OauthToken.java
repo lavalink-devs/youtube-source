@@ -33,6 +33,12 @@ public class OauthToken {
     private long expiresMsTimestamp;
 
     /**
+     * The number of times this token has failed to refresh consecutively.
+     * When a token successfully yields a new access token, this counter is reset.
+     */
+    private int consecutiveRefreshFails;
+
+    /**
      * Construct a new Oauth Token.
      * @param clientType The type of client the refresh token belongs to.
      *                   Tokens that are assigned to a client different to the one they were generated
@@ -51,6 +57,7 @@ public class OauthToken {
 
         this.clientType = clientType;
         this.refreshToken = refreshToken;
+        this.consecutiveRefreshFails = 0;
     }
 
     @NotNull
@@ -84,6 +91,13 @@ public class OauthToken {
         return expiresMsTimestamp;
     }
 
+    /**
+     * @return The consecutive number of times this refresh token has failed to yield a new access token.
+     */
+    public int getConsecutiveRefreshFails() {
+        return consecutiveRefreshFails;
+    }
+
     public boolean shouldRefresh() {
         // token refresh buffer is built into the timestamp when generating an access token
         return System.currentTimeMillis() >= expiresMsTimestamp;
@@ -94,6 +108,7 @@ public class OauthToken {
     }
 
     void setAccessToken(String accessToken, String tokenType, long expiresMsTimestamp) {
+        this.consecutiveRefreshFails = 0;
         this.accessToken = accessToken;
         this.tokenType = tokenType;
         this.expiresMsTimestamp = expiresMsTimestamp;
@@ -101,5 +116,9 @@ public class OauthToken {
 
     void deferTokenRefresh() {
         this.expiresMsTimestamp = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(15);
+    }
+
+    void markRefreshFailed() {
+        this.consecutiveRefreshFails += 1;
     }
 }
