@@ -232,7 +232,7 @@ YoutubeAudioSourceManager source = new YoutubeAudioSourceManager();
 source.getOauth2Handler().initialize(OauthClient.TV /* or .VR */);
 
 // If you already have a refresh token, you can instruct the source to use it, skipping the OAuth flow entirely.
-source.useOauth2(OauthClient.TV /* or .VR */, "refresh token");
+source.useOauth2(OauthClient.TV, "refresh token");
 
 // Android VR has its own refresh token. The parameters are the same.
 source.useOauth2(OauthClient.VR, "refresh token");
