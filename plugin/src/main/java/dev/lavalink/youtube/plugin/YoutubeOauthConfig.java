@@ -1,31 +1,35 @@
 package dev.lavalink.youtube.plugin;
 
-public class YoutubeOauthConfig {
-    private boolean enabled = false;
-    private YoutubeOauthClientsConfig tv;
-    private YoutubeOauthClientsConfig vr;
+import dev.lavalink.youtube.oauth.OauthClient;
 
-    public boolean getEnabled() {
-        return enabled;
+import java.util.List;
+
+public class YoutubeOauthConfig {
+    private OauthClient initialize;
+    private List<String> tv;
+    private List<String> vr;
+
+    public OauthClient getInitialize() {
+        return initialize;
     }
 
-    public YoutubeOauthClientsConfig getTv() {
+    public List<String> getTv() {
         return tv;
     }
 
-    public YoutubeOauthClientsConfig getVr() {
+    public List<String> getVr() {
         return vr;
     }
 
-    public void setEnabled(boolean enabled) {
-        this.enabled = enabled;
+    public void setInitialize(OauthClient initialize) {
+        this.initialize = initialize;
     }
 
-    public void setTv(YoutubeOauthClientsConfig tv) {
+    public void setTv(List<String> tv) {
         this.tv = tv;
     }
 
-    public void setVr(YoutubeOauthClientsConfig vr) {
+    public void setVr(List<String> vr) {
         this.vr = vr;
     }
 }

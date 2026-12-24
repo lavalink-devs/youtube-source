@@ -211,25 +211,28 @@ public class YoutubePluginLoader implements AudioPlayerManagerConfiguration {
             source.setPlaylistPageCount(playlistLoadLimit);
         }
 
-        // TODO: This needs an 'Initialization' entry point so that Lavalink users can generate refresh tokens!
         // TODO: Check config layout.
         // TODO: Check rest routes serialize OauthToken properly.
 
         if (youtubeConfig != null && youtubeConfig.getOauth() != null) {
             YoutubeOauthConfig oauthConfig = youtubeConfig.getOauth();
 
-            if (oauthConfig.getEnabled()) {
-                YoutubeOauthClientsConfig tvConfig = oauthConfig.getTv();
-                YoutubeOauthClientsConfig vrConfig = oauthConfig.getVr();
+            if (oauthConfig != null) {
+                OauthClient initialize = oauthConfig.getInitialize();
+                List<String> tvConfig = oauthConfig.getTv();
+                List<String> vrConfig = oauthConfig.getVr();
 
-                if (tvConfig != null) {
-                    log.debug("Configuring 'TV' OAuth integration with token: \"{}\"", tvConfig.getRefreshToken());
-                    source.useOauth2(OauthClient.TV, tvConfig.getRefreshToken());
-                }
+                if (initialize != null) {
+                    log.info("Initializing OAuth flow using client \"{}\". Once the flow is complete and you have a refresh token, move it to your config, unset 'initialize' and reboot for your tokens to be used.", initialize.name());
+                    source.getOauth2Handler().initialize(initialize);
+                } else {
+                    if (tvConfig != null) {
+                        loadOauthTokens(source, OauthClient.TV, tvConfig);
+                    }
 
-                if (vrConfig != null) {
-                    log.debug("Configuring 'VR' OAuth integration with token: \"{}\"", vrConfig.getRefreshToken());
-                    source.useOauth2(OauthClient.VR, vrConfig.getRefreshToken());
+                    if (vrConfig != null) {
+                        loadOauthTokens(source, OauthClient.VR, vrConfig);
+                    }
                 }
             }
         }
@@ -237,5 +240,13 @@ public class YoutubePluginLoader implements AudioPlayerManagerConfiguration {
         log.info("YouTube source initialised with clients: {} ", Arrays.stream(source.getClients()).map(Client::getIdentifier).collect(Collectors.joining(", ")));
         audioPlayerManager.registerSourceManager(source);
         return audioPlayerManager;
+    }
+
+    private void loadOauthTokens(YoutubeAudioSourceManager source, OauthClient client, List<String> tokens) {
+        log.info("Attempting to load {} OAuth tokens for client \"{}\"", tokens.size(), client.name());
+
+        for (String token : tokens) {
+            source.useOauth2(client, token);
+        }
     }
 }

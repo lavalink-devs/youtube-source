@@ -62,6 +62,7 @@ public class YoutubeAudioSourceManager implements AudioSourceManager {
         new Music(), new AndroidVr(), new Web(), new WebEmbedded()
     };
 
+    private static boolean loggedAccountNoOauthClientWarning = false;
     private static boolean loggedOauthClientNoAccountWarning = false;
 
     private static final String PROTOCOL_REGEX = "(?:http://|https://|)";
@@ -192,7 +193,13 @@ public class YoutubeAudioSourceManager implements AudioSourceManager {
     }
 
     private void warnIfUnusedOauthClient(OauthClient clientType) {
+        if (loggedAccountNoOauthClientWarning) {
+            return;
+        }
+
         if (Arrays.stream(clients).noneMatch(client -> client.getOauthClient() == clientType)) {
+            loggedAccountNoOauthClientWarning = true;
+
             log.warn("OAuth has been enabled for {} without registering a client that can use it. " +
                 "Please consult https://github.com/lavalink-devs/youtube-source?tab=readme-ov-file#available-clients for a list of " +
                 "OAuth-compatible clients.", clientType);
