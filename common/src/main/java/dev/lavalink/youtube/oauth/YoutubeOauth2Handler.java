@@ -425,10 +425,7 @@ public class YoutubeOauth2Handler {
                     log.debug("Refreshing YouTube access token failed", t);
                 }
 
-                // retry in 15 seconds to avoid spamming YouTube with requests.
-                token.markRefreshFailed();
-
-                if (maximumConsecutiveRefreshFailCount > -1 && token.getConsecutiveRefreshFails() >= maximumConsecutiveRefreshFailCount) {
+                if (maximumConsecutiveRefreshFailCount > -1 && token.markRefreshFailed() >= maximumConsecutiveRefreshFailCount) {
                     log.warn(
                         "OAuth token \"{}\" has exceeded the maximum consecutive refresh fail count ({} > {}). It will be excluded from rotation.",
                         token.getRefreshToken(),
@@ -438,6 +435,7 @@ public class YoutubeOauth2Handler {
 
                     removeRefreshToken(token);
                 } else {
+                    // retry in 15 seconds to avoid spamming YouTube with requests.
                     token.deferTokenRefresh();
                 }
 

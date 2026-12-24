@@ -118,7 +118,10 @@ public class OauthToken {
         this.expiresMsTimestamp = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(15);
     }
 
-    void markRefreshFailed() {
-        this.consecutiveRefreshFails += 1;
+    /**
+     * @return The new consecutive refresh fail count.
+     */
+    int markRefreshFailed() {
+        return ++this.consecutiveRefreshFails;
     }
 }
