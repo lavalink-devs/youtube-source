@@ -101,6 +101,9 @@ public class LocalSignatureCipherManager implements CipherManager {
         this.cipherCache = new ConcurrentHashMap<>();
         this.dumpedScriptUrls = new HashSet<>();
         this.scriptEngine = new RhinoScriptEngineFactory().getScriptEngine();
+
+        log.warn("The LocalSignatureCipherManager is out of date and may not work correctly. It is recommended to use the " +
+            "RemoteCipherManager instead!");
     }
 
     /**
