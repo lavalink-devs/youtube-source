@@ -26,9 +26,6 @@ import static com.sedmelluq.discord.lavaplayer.tools.FriendlyException.Severity.
  * The interface for a Client.
  */
 public interface Client {
-    String OAUTH_CLIENT_ATTRIBUTE = "yt-oauth-enabled-client";
-    String OAUTH_CLIENT_TYPE_ATTRIBUTE = "yt-oauth-client-type";
-
     String WATCH_URL = "https://www.youtube.com/watch?v=";
     String API_BASE_URL = "https://youtubei.googleapis.com/youtubei/v1";
     String PLAYER_URL = API_BASE_URL + "/player?prettyPrint=false";

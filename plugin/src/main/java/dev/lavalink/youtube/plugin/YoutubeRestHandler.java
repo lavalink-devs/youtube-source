@@ -9,6 +9,7 @@ import dev.lavalink.youtube.clients.Web;
 import dev.lavalink.youtube.clients.WebEmbedded;
 import dev.lavalink.youtube.clients.skeleton.Client;
 import dev.lavalink.youtube.oauth.OauthClient;
+import dev.lavalink.youtube.oauth.OauthConstants;
 import dev.lavalink.youtube.oauth.OauthToken;
 import dev.lavalink.youtube.plugin.rest.MinimalConfigRequest;
 import dev.lavalink.youtube.track.YoutubePersistentHttpStream;
@@ -80,7 +81,7 @@ public class YoutubeRestHandler {
             }
 
             log.debug("Loading formats for {} with client {}", videoId, client.getIdentifier());
-            httpInterface.getContext().setAttribute(Client.OAUTH_CLIENT_TYPE_ATTRIBUTE, client.getOauthClient());
+            httpInterface.getContext().setAttribute(OauthConstants.OAUTH_CLIENT_TYPE_CONTEXT_ATTRIBUTE, client.getOauthClient());
 
             TrackFormats formats;
 

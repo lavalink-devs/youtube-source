@@ -6,6 +6,7 @@ import com.sedmelluq.discord.lavaplayer.tools.io.HttpClientTools;
 import dev.lavalink.youtube.clients.skeleton.Client;
 import dev.lavalink.youtube.oauth.InjectedToken;
 import dev.lavalink.youtube.oauth.OauthClient;
+import dev.lavalink.youtube.oauth.OauthConstants;
 import dev.lavalink.youtube.oauth.YoutubeOauth2Handler;
 import org.apache.http.HttpResponse;
 import org.apache.http.client.CookieStore;
@@ -110,13 +111,9 @@ public class YoutubeHttpContextFilter extends BaseYoutubeHttpContextFilter {
         context.removeAttribute(ATTRIBUTE_USER_AGENT_SPECIFIED);
       }
 
-      // fix: getAttribute is needed over removeAttribute as this renders subsequent requests where oauth is
-      //      required useless, because the attribute has already been removed.
-      boolean isRequestFromOauthedClient = context.getAttribute(Client.OAUTH_CLIENT_ATTRIBUTE) == Boolean.TRUE;
+      OauthClient oauthClient = context.getAttribute(OauthConstants.OAUTH_CLIENT_TYPE_CONTEXT_ATTRIBUTE, OauthClient.class);
 
-      if (isRequestFromOauthedClient && Client.PLAYER_URL.equals(request.getURI().toString())) {
-        OauthClient oauthClient = context.getAttribute(Client.OAUTH_CLIENT_TYPE_ATTRIBUTE, OauthClient.class);
-
+      if (oauthClient != null && Client.PLAYER_URL.equals(request.getURI().toString())) {
         // Look at the userdata for any provided oauth-token
         @SuppressWarnings("unchecked")
         ArrayList<InjectedToken> oauthTokens = (ArrayList<InjectedToken>) context.getAttribute(OAUTH_INJECT_CONTEXT_ATTRIBUTE, ArrayList.class);
@@ -137,8 +134,7 @@ public class YoutubeHttpContextFilter extends BaseYoutubeHttpContextFilter {
         // over into requests from non-oauth clients. This might be a dirty fix because this is assuming the
         // context this attribute is attached, always hits the player endpoint once. May need to revise this
         // in the future.
-        context.removeAttribute(Client.OAUTH_CLIENT_ATTRIBUTE);
-        context.removeAttribute(Client.OAUTH_CLIENT_TYPE_ATTRIBUTE);
+        context.removeAttribute(OauthConstants.OAUTH_CLIENT_TYPE_CONTEXT_ATTRIBUTE);
       }
     }
 
