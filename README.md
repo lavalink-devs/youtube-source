@@ -235,7 +235,7 @@ source.getOauth2Handler().initialize(OauthClient.TV /* or .VR */);
 source.useOauth2(OauthClient.TV /* or .VR */, "refresh token");
 
 // Android VR has its own refresh token. The parameters are the same.
-source.useOauth2(OauthClient.TV, "refresh token");
+source.useOauth2(OauthClient.VR, "refresh token");
 ```
 
 ### Lavalink
