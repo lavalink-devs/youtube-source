@@ -82,6 +82,8 @@ public class YoutubeRestHandler {
                 continue;
             }
 
+            httpInterface.getContext().setAttribute(OauthConstants.OAUTH_CLIENT_TYPE_CONTEXT_ATTRIBUTE, client.getOauthClient());
+
             if (includeMetadata && metadata == null) {
                 if (client.getOptions().getVideoLoading()) {
                     log.debug("Loading metadata for {} with client {}", videoId, client.getIdentifier());
@@ -101,7 +103,6 @@ public class YoutubeRestHandler {
             }
 
             log.debug("Loading formats for {} with client {}", videoId, client.getIdentifier());
-            httpInterface.getContext().setAttribute(OauthConstants.OAUTH_CLIENT_TYPE_CONTEXT_ATTRIBUTE, client.getOauthClient());
 
             TrackFormats formats;
 
