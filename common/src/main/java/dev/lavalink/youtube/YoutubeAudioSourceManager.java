@@ -262,7 +262,7 @@ public class YoutubeAudioSourceManager implements AudioSourceManager {
                     exceptions.add(new ClientException(t.getMessage(), client, t));
                 }
 
-                if (item != null) {
+                if (item != null && item != AudioReference.NO_TRACK) {
                     break;
                 }
             }
