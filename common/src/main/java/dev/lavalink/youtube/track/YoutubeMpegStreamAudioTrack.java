@@ -97,10 +97,12 @@ public class YoutubeMpegStreamAudioTrack extends MpegAudioTrack {
             // YoutubePersistentHttpStream adds &range=0-N whenever the URL lacks "rn=".
             // Adding rn=0 here causes getConnectUrl() to return the URL as-is, bypassing
             // the range logic so we can fetch the current live segment without a 400.
-            try {
-                initialUrl = new URIBuilder(state.initialUrl).setParameter("rn", "0").build();
-            } catch (URISyntaxException e) {
-                return;
+            if (!initialUrl.getQuery().contains("rn=")) {
+                try {
+                    initialUrl = new URIBuilder(state.initialUrl).setParameter("rn", "0").build();
+                } catch (URISyntaxException e) {
+                    return;
+                }
             }
         }
 
