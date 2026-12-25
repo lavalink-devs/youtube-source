@@ -7,7 +7,7 @@ import dev.lavalink.youtube.oauth.OauthClient;
 import org.jetbrains.annotations.NotNull;
 
 public class AndroidVr extends Android {
-    public static String CLIENT_VERSION = "1.65.10"; // 1.64.34
+    public static String CLIENT_VERSION = "1.64.34";
     public static AndroidVersion ANDROID_VERSION = AndroidVersion.ANDROID_10;
 
     public static ClientConfig BASE_CONFIG = new ClientConfig()
