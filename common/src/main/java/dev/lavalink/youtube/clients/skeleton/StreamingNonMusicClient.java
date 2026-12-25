@@ -18,6 +18,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import static com.sedmelluq.discord.lavaplayer.tools.DataFormatTools.decodeUrlEncodedItems;
@@ -97,6 +98,8 @@ public abstract class StreamingNonMusicClient extends NonMusicClient {
         try {
             long contentLength = formatJson.get("contentLength").asLong(CONTENT_LENGTH_UNKNOWN);
             int itag = (int) formatJson.get("itag").asLong(-1);
+            // e.g. "Spanish (US) original". Audio description tracks are left out, as yt-dlp does.
+            String audioTrackName = formatJson.get("audioTrack").get("displayName").safeText().toLowerCase(Locale.ROOT);
 
             // itag 18 is a legacy format which doesn't have a (valid) content length field.
             if (contentLength == CONTENT_LENGTH_UNKNOWN && !isLive && itag != 18) {
@@ -115,6 +118,7 @@ public abstract class StreamingNonMusicClient extends NonMusicClient {
                 cipherInfo.get("s"),
                 cipherInfo.getOrDefault("sp", DEFAULT_SIGNATURE_KEY),
                 formatJson.get("audioTrack").get("audioIsDefault").asBoolean(true),
+                audioTrackName.contains("original") && !audioTrackName.contains("descriptive"),
                 formatJson.get("isDrc").asBoolean(false)
             ));
 

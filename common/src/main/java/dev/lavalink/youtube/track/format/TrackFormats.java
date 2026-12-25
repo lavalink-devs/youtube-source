@@ -29,10 +29,18 @@ public class TrackFormats {
 
     @NotNull
     public StreamFormat getBestFormat() {
+        // YouTube only flags the original track ("... original") when a video has auto-dubbed
+        // audio tracks. Videos without dubs have none flagged, so keep using the default track.
+        boolean hasOriginalAudioTrack = formats.stream().anyMatch(StreamFormat::isOriginalAudioTrack);
+
         StreamFormat bestFormat = null;
 
         for (StreamFormat format : formats) {
-            if (!format.isDefaultAudioTrack()) {
+            if (hasOriginalAudioTrack) {
+                if (!format.isOriginalAudioTrack()) {
+                    continue;
+                }
+            } else if (!format.isDefaultAudioTrack()) {
                 continue;
             }
 
