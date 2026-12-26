@@ -447,6 +447,12 @@ Example response:
 
 Same as above, but for an Android VR refresh token.
 
+### `POST` `/youtube/visitor-data`
+
+Forcefully refreshes the source's stored Visitor ID used for Innertube requests.
+
+Only use this endpoint if you know what you're doing, and it's necessary.
+
 
 ## Migration from Lavaplayer's built-in YouTube source
 
