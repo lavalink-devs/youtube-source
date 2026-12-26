@@ -30,4 +30,18 @@ public class Metadata {
         new Path("lengthText", "runs", 0, "text"),
         new Path("simpleText")
     };
+
+    public static Path[] innertubeVideoTitle = new Path[] {
+        new Path("videoDetails", "title"),
+        new Path("videoDetails", "title", "simpleText"),
+        new Path("videoDetails", "title", "runs", 0, "text"),
+        new Path("microformat", "playerMicroformatRenderer", "title", "simpleText"),
+        new Path("microformat", "playerMicroformatRenderer", "title", "title")
+    };
+
+    public static Path[] innertubeVideoAuthor = new Path[] {
+        new Path("videoDetails", "author"),
+        new Path("microformat", "playerMicroformatRenderer", "ownerChannelName"),
+        new Path("microformat", "playerMicroformatRenderer", "pageOwnerDetails", "name")
+    };
 }

@@ -475,8 +475,8 @@ public abstract class NonMusicClient implements Client {
         JsonBrowser playabilityStatus = json.get("playabilityStatus");
         JsonBrowser videoDetails = json.get("videoDetails");
 
-        String title = StringTools.defaultOnNullOrEmpty(videoDetails.get("title").text(), "Unknown title");
-        String author = StringTools.defaultOnNullOrEmpty(videoDetails.get("author").text(), "Unknown artist");
+        String title = StringTools.defaultOnNullOrEmpty(JsonTools.findNonNullText(json, Metadata.innertubeVideoTitle), "Unknown title");
+        String author = StringTools.defaultOnNullOrEmpty(JsonTools.findNonNullText(json, Metadata.innertubeVideoAuthor), "Unknown artist");
 
         TemporalInfo temporalInfo = TemporalInfo.fromRawData(playabilityStatus, videoDetails);
         return buildAudioTrack(source, videoDetails, title, author, temporalInfo.durationMillis, videoId, temporalInfo.isActiveStream);
