@@ -1,4 +1,4 @@
-package dev.lavalink.youtube;
+package dev.lavalink.youtube.exceptions;
 
 public class ExceptionWithResponseBody extends RuntimeException {
     private final String responseBody;

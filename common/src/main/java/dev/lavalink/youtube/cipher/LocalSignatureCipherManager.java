@@ -3,7 +3,7 @@ package dev.lavalink.youtube.cipher;
 import com.sedmelluq.discord.lavaplayer.tools.DataFormatTools;
 import com.sedmelluq.discord.lavaplayer.tools.io.HttpClientTools;
 import com.sedmelluq.discord.lavaplayer.tools.io.HttpInterface;
-import dev.lavalink.youtube.ExceptionWithResponseBody;
+import dev.lavalink.youtube.exceptions.ExceptionWithResponseBody;
 import dev.lavalink.youtube.YoutubeSource;
 import dev.lavalink.youtube.cipher.ScriptExtractionException.ExtractionFailureType;
 import dev.lavalink.youtube.track.format.StreamFormat;

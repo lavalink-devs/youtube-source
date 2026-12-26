@@ -1,6 +1,7 @@
-package dev.lavalink.youtube;
+package dev.lavalink.youtube.exceptions;
 
 import com.sedmelluq.discord.lavaplayer.tools.FriendlyException;
+import dev.lavalink.youtube.YoutubeSource;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.PrintWriter;
