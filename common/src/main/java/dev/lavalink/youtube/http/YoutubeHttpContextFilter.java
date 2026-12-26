@@ -32,18 +32,16 @@ public class YoutubeHttpContextFilter extends BaseYoutubeHttpContextFilter {
 
   private static final HttpContextRetryCounter retryCounter = new HttpContextRetryCounter("yt-token-retry");
 
-  private YoutubeAccessTokenTracker tokenTracker;
-  private YoutubeOauth2Handler oauth2Handler;
+  private final YoutubeAccessTokenTracker tokenTracker;
+  private final YoutubeOauth2Handler oauth2Handler;
 
   private String remoteCipherPass;
   private String remoteCipherUserAgent;
   private String pluginVersion;
 
-  public void setTokenTracker(@NotNull YoutubeAccessTokenTracker tokenTracker) {
+  public YoutubeHttpContextFilter(@NotNull YoutubeAccessTokenTracker tokenTracker,
+                                  @NotNull YoutubeOauth2Handler oauth2Handler) {
     this.tokenTracker = tokenTracker;
-  }
-
-  public void setOauth2Handler(@NotNull YoutubeOauth2Handler oauth2Handler) {
     this.oauth2Handler = oauth2Handler;
   }
 
@@ -181,5 +179,13 @@ public class YoutubeHttpContextFilter extends BaseYoutubeHttpContextFilter {
 
   private boolean isRemoteCipherRequest(HttpClientContext context) {
     return context.removeAttribute(ATTRIBUTE_CIPHER_REQUEST_SPECIFIED) == Boolean.TRUE;
+  }
+
+  public YoutubeAccessTokenTracker getTokenTracker() {
+    return tokenTracker;
+  }
+
+  public YoutubeOauth2Handler getOauth2Handler() {
+    return oauth2Handler;
   }
 }

@@ -25,11 +25,18 @@ public class YoutubeAccessTokenTracker {
 
   private final Object tokenLock = new Object();
   private final HttpInterfaceManager httpInterfaceManager;
-  private String visitorId;
-  private long lastVisitorIdUpdate;
+  private volatile String visitorId;
+  private volatile long lastVisitorIdUpdate;
 
   public YoutubeAccessTokenTracker(@NotNull HttpInterfaceManager httpInterfaceManager) {
     this.httpInterfaceManager = httpInterfaceManager;
+  }
+
+  public void updateVisitorId() throws IOException {
+    synchronized (tokenLock) {
+      visitorId = fetchVisitorId();
+      lastVisitorIdUpdate = System.currentTimeMillis();
+    }
   }
 
   /**
@@ -40,15 +47,15 @@ public class YoutubeAccessTokenTracker {
 
     if (visitorId == null || now - lastVisitorIdUpdate >= VISITOR_ID_REFRESH_INTERVAL) {
       synchronized (tokenLock) {
-        if (now - lastVisitorIdUpdate < VISITOR_ID_REFRESH_INTERVAL) {
+        if (visitorId != null && now - lastVisitorIdUpdate < VISITOR_ID_REFRESH_INTERVAL) {
           log.debug("YouTube visitor id was recently updated, not updating again right away.");
           return visitorId;
         }
 
-        lastVisitorIdUpdate = now;
-
         try {
           visitorId = fetchVisitorId();
+          lastVisitorIdUpdate = System.currentTimeMillis();
+
           log.info("Updating YouTube visitor id succeeded, new one is {}, next update will be after {} seconds.",
               visitorId,
               TimeUnit.MILLISECONDS.toSeconds(VISITOR_ID_REFRESH_INTERVAL)

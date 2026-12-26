@@ -283,4 +283,11 @@ public class YoutubeRestHandler {
             log.debug("Updated YouTube Android VR OAuth2 refresh token to \"{}\"", refreshToken);
         }
     }
+
+    @PostMapping("/youtube/visitor-data")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void updateYoutubeVisitorData() throws IOException {
+        YoutubeAudioSourceManager source = getYoutubeSource();
+        source.updateVisitorId();
+    }
 }
