@@ -94,7 +94,7 @@ public class YoutubeAudioTrack extends DelegatedAudioTrack {
           }
 
           if (!jsonUserData.get("vr-oauth-token").isNull()) {
-            tokens.add(new InjectedToken(OauthClient.TV, jsonUserData.get("vr-oauth-token").text()));
+            tokens.add(new InjectedToken(OauthClient.VR, jsonUserData.get("vr-oauth-token").text()));
           }
 
           if (!tokens.isEmpty()) {
