@@ -192,7 +192,7 @@ Currently, the following clients are available for use:
 | `WEBEMBEDDED`     | Yes          | No    | Limited                 | Yes + Livestream | Video                         |                                                      |
 | `ANDROID`         | Yes          | No    | No                      | Yes + Livestream | Video, Search, Playlist, Mix  | Heavily restricted, frequently dysfunctional         |
 | `ANDROID_MUSIC`   | Yes          | No    | No                      | Yes              | Video, Search, Mix            |                                                      |
-| `ANDROID_VR`      | Yes          | Yes   | No                      | Yes + Livestream | Video, Search, Playlist, Mix  | Uses its own refresh token (see below)               |
+| `ANDROID_VR`      | Yes          | Yes   | With OAuth              | Yes + Livestream | Video, Search, Playlist, Mix  | Uses its own refresh token (see below)               |
 | `IOS`             | No           | No    | No                      | Yes + Livestream | Video, Search, Playlist, Mix  |                                                      |
 | `TV`              | Yes          | Yes   | With OAuth              | Yes + Livestream | None                          | Playback requires sign-in                            |
 | `TVHTML5_SIMPLY`  | Yes          | No    | No                      | Yes + Livestream | Video, Search, Mix            |                                                      |
