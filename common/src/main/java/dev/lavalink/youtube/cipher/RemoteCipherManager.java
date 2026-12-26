@@ -143,12 +143,13 @@ public class RemoteCipherManager implements CipherManager {
         if (signature != null) {
             writer.value("encrypted_signature", signature);
         }
+
         if (nParam != null) {
             writer.value("n_param", nParam);
         }
-        if (sigKey != null) {
-            writer.value("signature_key", sigKey);
-        }
+
+        // default parameter name when unspecified is 'sig'
+        writer.value("signature_key", sigKey != null ? sigKey : "sig");
 
         String requestBody = writer.end().done();
         request.setEntity(new StringEntity(requestBody, ContentType.APPLICATION_JSON));
