@@ -11,6 +11,7 @@ public class MediaHeader {
     public int headerId;
     public int itag;
     public String xtags;
+    public long startRange = -1;
     public boolean isInitSeg;
     public int sequenceNumber;
     public long startMs;
@@ -64,6 +65,9 @@ public class MediaHeader {
                     break;
                 case 5:
                     header.xtags = reader.readString();
+                    break;
+                case 6:
+                    header.startRange = reader.readVarint();
                     break;
                 case 8:
                     header.isInitSeg = reader.readVarint() != 0;

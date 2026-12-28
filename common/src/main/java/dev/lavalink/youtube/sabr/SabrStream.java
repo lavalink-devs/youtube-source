@@ -18,15 +18,17 @@ import org.slf4j.LoggerFactory;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * A {@link SeekableInputStream} that plays a YouTube SABR (Server Adaptive Bitrate) audio stream.
@@ -38,8 +40,9 @@ import java.util.Set;
  * reconstruct a continuous (fragmented MP4 or WebM) byte stream that Lavaplayer's container readers
  * can consume.</p>
  *
- * <p>The reconstructed bytes are retained in memory so that arbitrary (including backwards) seeks are
- * supported without re-downloading. For audio this is a few megabytes at most.</p>
+ * <p>Downloaded segments are retained in memory at their real file offsets. Seeking far outside the
+ * current run of segments asks the server for an estimated {@code player_time_ms} instead of
+ * downloading everything in between.</p>
  */
 public class SabrStream extends SeekableInputStream {
     private static final Logger log = LoggerFactory.getLogger(SabrStream.class);
@@ -49,6 +52,13 @@ public class SabrStream extends SeekableInputStream {
     private static final int ENABLED_TRACK_TYPES_AUDIO_ONLY = 1;
     // A hard cap to guard against pathological request loops that never make progress.
     private static final int MAX_REQUESTS = 10000;
+    // Reads further ahead than this jump by time instead of downloading through.
+    private static final long JUMP_THRESHOLD_BYTES = 1024L * 1024L;
+    // Aim this far before the estimated time, as segments must start at or before the target.
+    private static final long JUMP_MARGIN_MS = 10_000L;
+    private static final int MAX_JUMPS_PER_READ = 8;
+    private static final int MAX_STALLS = 3;
+    private static final long MAX_BACKOFF_MS = 2000L;
 
     private final HttpInterface httpInterface;
     private final byte[] ustreamerConfig;
@@ -57,22 +67,29 @@ public class SabrStream extends SeekableInputStream {
     private final FormatId audioFormatId;
     private final boolean drcEnabled;
 
-    private final ChunkedByteBuffer buffer = new ChunkedByteBuffer();
+    // Segment data keyed by file offset. May contain holes after a seek.
+    private final NavigableMap<Long, byte[]> chunks = new TreeMap<>();
+    private final long totalBytes;
 
     private URI serverAbrStreamingUrl;
     private long readPos;
-    private boolean finished;
     private int requestNumber;
     private int requestCount;
 
     private long durationMs;
-    private long downloadedDurationMs;
+
+    // The contiguous run of media segments currently being downloaded.
+    private long runStartOffset = -1;
+    private long runEndOffset;
+    private long runStartMs;
+    private long runEndMs; // also sent as player_time_ms
+    private int runFirstSegment;
+    private int runLastSegment;
+    private int segmentsReceived;
+    private long backoffMs;
 
     // Per-stream SABR state.
     private boolean formatInitialized;
-    private final List<MediaHeader> lastMediaHeaders = new ArrayList<>();
-    private final Set<Integer> downloadedSegments = new HashSet<>();
-    private List<BufferedRangeData> cachedBufferedRanges;
     private byte[] playbackCookie;
     private int streamProtectionStatus;
 
@@ -101,6 +118,7 @@ public class SabrStream extends SeekableInputStream {
         this.audioFormatId = audioFormatId;
         this.drcEnabled = drcEnabled;
         this.durationMs = durationMs > 0 ? durationMs : Long.MAX_VALUE;
+        this.totalBytes = contentLength > 0 ? contentLength : Long.MAX_VALUE;
     }
 
     //<editor-fold desc="SeekableInputStream API">
@@ -110,9 +128,9 @@ public class SabrStream extends SeekableInputStream {
     }
 
     @Override
-    protected void seekHard(long position) throws IOException {
-        ensureAvailable(position);
-        readPos = Math.min(position, buffer.length());
+    protected void seekHard(long position) {
+        // Data is fetched by the next read.
+        readPos = position;
     }
 
     @Override
@@ -127,11 +145,12 @@ public class SabrStream extends SeekableInputStream {
 
     @Override
     public int read() throws IOException {
-        if (!ensureAvailable(readPos + 1)) {
+        if (!ensureAvailable(readPos)) {
             return -1;
         }
 
-        int result = buffer.get(readPos) & 0xFF;
+        Map.Entry<Long, byte[]> chunk = chunks.floorEntry(readPos);
+        int result = chunk.getValue()[(int) (readPos - chunk.getKey())] & 0xFF;
         readPos++;
         return result;
     }
@@ -142,27 +161,26 @@ public class SabrStream extends SeekableInputStream {
             return 0;
         }
 
-        if (!ensureAvailable(readPos + 1)) {
+        if (!ensureAvailable(readPos)) {
             return -1;
         }
 
-        int available = (int) Math.min(len, buffer.length() - readPos);
-        buffer.copyTo(readPos, b, off, available);
-        readPos += available;
-        return available;
+        Map.Entry<Long, byte[]> chunk = chunks.floorEntry(readPos);
+        int chunkOffset = (int) (readPos - chunk.getKey());
+        int count = Math.min(len, chunk.getValue().length - chunkOffset);
+        System.arraycopy(chunk.getValue(), chunkOffset, b, off, count);
+        readPos += count;
+        return count;
     }
 
     @Override
     public long skip(long n) throws IOException {
-        if (n <= 0) {
+        if (n <= 0 || !ensureAvailable(readPos)) {
             return 0;
         }
 
-        if (!ensureAvailable(readPos + 1)) {
-            return 0;
-        }
-
-        long skipped = Math.min(n, buffer.length() - readPos);
+        Map.Entry<Long, byte[]> chunk = chunks.floorEntry(readPos);
+        long skipped = Math.min(n, chunk.getKey() + chunk.getValue().length - readPos);
         readPos += skipped;
         return skipped;
     }
@@ -173,37 +191,85 @@ public class SabrStream extends SeekableInputStream {
     }
     //</editor-fold>
 
-    /**
-     * Ensures at least {@code target} bytes have been downloaded (or the stream has finished),
-     * driving SABR requests as needed.
-     *
-     * @return {@code true} if a byte is available at the current read position.
-     */
-    private boolean ensureAvailable(long target) throws IOException {
-        while (!finished && buffer.length() < target) {
-            fetchNextBatch();
-        }
-
-        return readPos < buffer.length();
+    private boolean hasByte(long position) {
+        Map.Entry<Long, byte[]> chunk = chunks.floorEntry(position);
+        return chunk != null && position < chunk.getKey() + chunk.getValue().length;
     }
 
-    private void fetchNextBatch() throws IOException {
-        if (downloadedDurationMs >= durationMs || requestCount >= MAX_REQUESTS) {
-            finished = true;
-            return;
+    /**
+     * Drives SABR requests until the byte at {@code position} is available.
+     *
+     * @return {@code false} if the stream ends before that position.
+     */
+    private boolean ensureAvailable(long position) throws IOException {
+        int jumps = 0;
+        int stalls = 0;
+
+        while (!hasByte(position)) {
+            if (position >= totalBytes) {
+                return false;
+            }
+
+            // Only judge the position once the run has at least one segment to anchor it.
+            if (runStartOffset >= 0 && canJump()) {
+                boolean behind = position < runStartOffset;
+                boolean farAhead = position > runEndOffset + JUMP_THRESHOLD_BYTES;
+
+                if (behind || farAhead) {
+                    if (++jumps > MAX_JUMPS_PER_READ) {
+                        throw new IOException("Could not locate byte " + position + " in SABR stream");
+                    }
+
+                    // Each retry aims a bit earlier, so repeated overshoots converge.
+                    jumpTo(position, jumps * JUMP_MARGIN_MS);
+                }
+            }
+
+            if (runEndMs >= durationMs || requestCount >= MAX_REQUESTS) {
+                return false;
+            }
+
+            int before = segmentsReceived;
+            boolean redirected = executeRequestWithRetry();
+
+            if (segmentsReceived != before) {
+                stalls = 0;
+            } else if (!redirected) {
+                if (++stalls > MAX_STALLS) {
+                    return false;
+                }
+
+                sleep(backoffMs);
+            }
         }
 
-        long bytesBefore = buffer.length();
-        long durationBefore = downloadedDurationMs;
-        boolean redirected = executeRequestWithRetry();
+        return true;
+    }
 
-        if (!redirected && buffer.length() == bytesBefore && downloadedDurationMs == durationBefore) {
-            // No progress was made and we weren't redirected; assume the stream has ended.
-            finished = true;
-        }
+    private boolean canJump() {
+        return totalBytes != Long.MAX_VALUE && durationMs != Long.MAX_VALUE;
+    }
 
-        if (downloadedDurationMs >= durationMs) {
-            finished = true;
+    private void jumpTo(long position, long marginMs) {
+        double msPerByte = (double) durationMs / totalBytes;
+        long estimate = runStartMs + (long) ((position - runStartOffset) * msPerByte);
+        long target = Math.max(0, Math.min(estimate, durationMs - 1) - marginMs);
+
+        log.debug("SABR jumping to {} ms for byte {}", target, position);
+
+        runStartOffset = -1;
+        runStartMs = target;
+        runEndMs = target;
+        runFirstSegment = 0;
+        runLastSegment = 0;
+    }
+
+    private static void sleep(long millis) throws IOException {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new InterruptedIOException("Interrupted during SABR backoff");
         }
     }
 
@@ -232,10 +298,7 @@ public class SabrStream extends SeekableInputStream {
     private boolean executeRequest() throws IOException {
         partialSegmentQueue.clear();
         requestCount++;
-
-        if (cachedBufferedRanges == null) {
-            cachedBufferedRanges = buildBufferedRanges();
-        }
+        backoffMs = 0;
 
         byte[] body = buildRequestBody();
         URI url = withRequestNumber(serverAbrStreamingUrl, requestNumber++);
@@ -263,7 +326,7 @@ public class SabrStream extends SeekableInputStream {
         }
 
         String urlBefore = serverAbrStreamingUrl.toString();
-        long bytesBefore = buffer.length();
+        int segmentsBefore = segmentsReceived;
 
         try {
             new UmpReader(responseBytes).read(this::handlePart);
@@ -273,14 +336,7 @@ public class SabrStream extends SeekableInputStream {
             throw new IOException("Failed to parse SABR response", e);
         }
 
-        boolean redirected = !serverAbrStreamingUrl.toString().equals(urlBefore) && buffer.length() == bytesBefore;
-
-        // Once media headers have been processed the cached buffered ranges are stale and must be rebuilt.
-        if (buffer.length() != bytesBefore) {
-            cachedBufferedRanges = null;
-        }
-
-        return redirected;
+        return !serverAbrStreamingUrl.toString().equals(urlBefore) && segmentsReceived == segmentsBefore;
     }
 
     //<editor-fold desc="UMP part handling">
@@ -352,7 +408,10 @@ public class SabrStream extends SeekableInputStream {
         ProtoReader reader = new ProtoReader(data);
         int tag;
         while ((tag = reader.readTag()) != -1) {
-            if (reader.getFieldNumber() == 7) {
+            if (reader.getFieldNumber() == 4) {
+                // backoff_time_ms
+                backoffMs = Math.max(0, Math.min(reader.readVarint(), MAX_BACKOFF_MS));
+            } else if (reader.getFieldNumber() == 7) {
                 // playback_cookie, stored as raw bytes to echo back in the next request.
                 playbackCookie = reader.readBytes();
             } else {
@@ -490,11 +549,6 @@ public class SabrStream extends SeekableInputStream {
         MediaHeader header = MediaHeader.parse(new ProtoReader(data));
         int segmentNumber = header.segmentNumber();
 
-        if (downloadedSegments.contains(segmentNumber)) {
-            // Already have this segment; a duplicate header can be safely ignored.
-            return;
-        }
-
         partialSegmentQueue.put(header.headerId, new PartialSegment(header, segmentNumber));
     }
 
@@ -533,10 +587,51 @@ public class SabrStream extends SeekableInputStream {
             return;
         }
 
-        buffer.append(segmentBytes);
-        downloadedSegments.add(segment.segmentNumber);
-        downloadedDurationMs += segment.header.effectiveDurationMs();
-        lastMediaHeaders.add(segment.header);
+        storeSegment(segment.header, segmentBytes);
+    }
+
+    private void storeSegment(@NotNull MediaHeader header, @NotNull byte[] bytes) {
+        long offset = header.startRange;
+
+        if (offset < 0) {
+            // Without a byte range, the position is only known when downloading in order.
+            if (header.isInitSeg) {
+                offset = 0;
+            } else if (runStartOffset >= 0) {
+                offset = runEndOffset;
+            } else if (runStartMs == 0) {
+                Map.Entry<Long, byte[]> init = chunks.firstEntry();
+                offset = init == null ? 0 : init.getKey() + init.getValue().length;
+            } else {
+                throw new SabrFatalException("SABR segment has no start_range after a seek");
+            }
+        }
+
+        if (bytes.length == 0) {
+            return;
+        }
+
+        // New data counts as progress, and so does advancing the run over data already held.
+        boolean isNew = chunks.put(offset, bytes) == null;
+
+        if (header.isInitSeg) {
+            segmentsReceived += isNew ? 1 : 0;
+            return;
+        }
+
+        if (runStartOffset < 0) {
+            runStartOffset = offset;
+            runStartMs = header.startMs;
+            runFirstSegment = header.sequenceNumber;
+        } else if (header.sequenceNumber != runLastSegment + 1) {
+            segmentsReceived += isNew ? 1 : 0;
+            return;
+        }
+
+        segmentsReceived++;
+        runLastSegment = header.sequenceNumber;
+        runEndOffset = offset + bytes.length;
+        runEndMs = header.startMs + header.effectiveDurationMs();
     }
     //</editor-fold>
 
@@ -546,7 +641,7 @@ public class SabrStream extends SeekableInputStream {
 
         // client_abr_state (field 1)
         ProtoWriter abrState = new ProtoWriter();
-        abrState.writeVarint(28, Math.max(0, downloadedDurationMs)); // player_time_ms
+        abrState.writeVarint(28, runEndMs); // player_time_ms
         abrState.writeFloat(35, 1.0f); // playback_rate
         abrState.writeVarint(34, 1); // visibility
         abrState.writeVarint(40, ENABLED_TRACK_TYPES_AUDIO_ONLY); // enabled_track_types_bitfield
@@ -561,10 +656,14 @@ public class SabrStream extends SeekableInputStream {
         }
 
         // buffered_ranges (field 3)
-        if (cachedBufferedRanges != null) {
-            for (BufferedRangeData range : cachedBufferedRanges) {
-                writeBufferedRange(request, range);
-            }
+        if (runStartOffset >= 0) {
+            BufferedRangeData range = new BufferedRangeData();
+            range.formatId = audioFormatId;
+            range.startTimeMs = runStartMs;
+            range.durationMs = runEndMs - runStartMs;
+            range.startSegmentIndex = Math.max(1, runFirstSegment);
+            range.endSegmentIndex = Math.max(1, runLastSegment);
+            writeBufferedRange(request, range);
         }
 
         // video_playback_ustreamer_config (field 5)
@@ -621,33 +720,6 @@ public class SabrStream extends SeekableInputStream {
     }
 
     @NotNull
-    private List<BufferedRangeData> buildBufferedRanges() {
-        List<BufferedRangeData> ranges = new ArrayList<>();
-
-        if (!lastMediaHeaders.isEmpty()) {
-            long duration = 0;
-            for (MediaHeader header : lastMediaHeaders) {
-                duration += header.effectiveDurationMs();
-            }
-
-            MediaHeader first = lastMediaHeaders.get(0);
-            MediaHeader last = lastMediaHeaders.get(lastMediaHeaders.size() - 1);
-
-            BufferedRangeData range = new BufferedRangeData();
-            range.formatId = audioFormatId;
-            range.startTimeMs = first.startMs;
-            range.durationMs = duration;
-            range.startSegmentIndex = Math.max(1, first.sequenceNumber);
-            range.endSegmentIndex = Math.max(1, last.sequenceNumber);
-            ranges.add(range);
-
-            lastMediaHeaders.clear();
-        }
-
-        return ranges;
-    }
-
-    @NotNull
     private static String hexPreview(@NotNull byte[] data) {
         int count = Math.min(data.length, 64);
         StringBuilder sb = new StringBuilder(count * 2);
@@ -697,61 +769,6 @@ public class SabrStream extends SeekableInputStream {
     private static class SabrFatalException extends RuntimeException {
         SabrFatalException(String message) {
             super(message);
-        }
-    }
-
-    /**
-     * A growable byte buffer composed of discrete chunks, supporting random-access reads. Avoids the
-     * repeated full-array reallocation of a single backing array as the stream grows.
-     */
-    private static class ChunkedByteBuffer {
-        private final List<byte[]> chunks = new ArrayList<>();
-        private long length;
-
-        void append(@NotNull byte[] chunk) {
-            if (chunk.length == 0) {
-                return;
-            }
-
-            chunks.add(chunk);
-            length += chunk.length;
-        }
-
-        long length() {
-            return length;
-        }
-
-        byte get(long position) {
-            long remaining = position;
-            for (byte[] chunk : chunks) {
-                if (remaining < chunk.length) {
-                    return chunk[(int) remaining];
-                }
-                remaining -= chunk.length;
-            }
-            throw new IndexOutOfBoundsException("Position " + position + " out of bounds (length " + length + ")");
-        }
-
-        void copyTo(long position, @NotNull byte[] dest, int destOffset, int count) {
-            long remaining = position;
-            int written = 0;
-
-            for (byte[] chunk : chunks) {
-                if (written >= count) {
-                    break;
-                }
-
-                if (remaining >= chunk.length) {
-                    remaining -= chunk.length;
-                    continue;
-                }
-
-                int chunkOffset = (int) remaining;
-                int toCopy = Math.min(count - written, chunk.length - chunkOffset);
-                System.arraycopy(chunk, chunkOffset, dest, destOffset + written, toCopy);
-                written += toCopy;
-                remaining = 0;
-            }
         }
     }
 }
