@@ -93,6 +93,7 @@ public abstract class ThumbnailStreamingNonMusicClient extends ThumbnailNonMusic
 
         try {
             long contentLength = formatJson.get("contentLength").asLong(CONTENT_LENGTH_UNKNOWN);
+            int itag = (int) formatJson.get("itag").asLong(-1);
             // e.g. "Spanish (US) original". Audio description tracks are left out, as yt-dlp does.
             String audioTrackName = formatJson.get("audioTrack").get("displayName").safeText().toLowerCase(Locale.ROOT);
 
@@ -101,9 +102,12 @@ public abstract class ThumbnailStreamingNonMusicClient extends ThumbnailNonMusic
                 return true; // this isn't considered fatal.
             }
 
+            long lastModified = formatJson.get("lastModified").asLong(0);
+            String xtags = formatJson.get("xtags").text();
+
             formats.add(new StreamFormat(
                 ContentType.parse(formatJson.get("mimeType").text()),
-                (int) formatJson.get("itag").asLong(-1L),
+                itag,
                 formatJson.get("bitrate").asLong(Units.BITRATE_UNKNOWN),
                 contentLength,
                 formatJson.get("audioChannels").asLong(2),
@@ -113,7 +117,9 @@ public abstract class ThumbnailStreamingNonMusicClient extends ThumbnailNonMusic
                 cipherInfo.getOrDefault("sp", DEFAULT_SIGNATURE_KEY),
                 formatJson.get("audioTrack").get("audioIsDefault").asBoolean(true),
                 audioTrackName.contains("original") && !audioTrackName.contains("descriptive"),
-                formatJson.get("isDrc").asBoolean(false)
+                formatJson.get("isDrc").asBoolean(false),
+                lastModified,
+                xtags
             ));
 
             return true;
