@@ -101,25 +101,12 @@ YoutubeAudioSourceManager youtube = new YoutubeAudioSourceManager(/*allowSearch:
 ```
 
 ## plugin
-This module serves as the plugin for use with [Lavalink](https://github.com/lavalink-devs/Lavalink).
+This module serves as the plugin for use with [Lavalink v4 and newer](https://github.com/lavalink-devs/Lavalink).
 
 To use this plugin with Lavalink, you must declare the dependency.
 
 <details>
-<summary>Using with Lavalink v3:</summary>
-
-```yaml
-lavalink:
-  plugins:
-    # Replace VERSION with the current version as shown by the Releases tab or a long commit hash for snapshots.
-    - dependency: "dev.lavalink.youtube:youtube-plugin:VERSION"
-      repository: "https://maven.lavalink.dev/releases" # use https://maven.lavalink.dev/snapshots if you want to use a snapshot version.
-```
-
-</details>
-
-<details>
-<summary>Using with Lavalink v4:</summary>
+<summary>Using with Lavalink (v4 and newer):</summary>
 
 ```yaml
 lavalink:
@@ -192,7 +179,7 @@ Currently, the following clients are available for use:
 | `WEBEMBEDDED`     | Yes          | No    | Limited                 | Yes + Livestream | Video                         |                                                      |
 | `ANDROID`         | Yes          | No    | No                      | Yes + Livestream | Video, Search, Playlist, Mix  | Heavily restricted, frequently dysfunctional         |
 | `ANDROID_MUSIC`   | Yes          | No    | No                      | Yes              | Video, Search, Mix            |                                                      |
-| `ANDROID_VR`      | Yes          | No    | No                      | Yes + Livestream | Video, Search, Playlist, Mix  |                                                      |
+| `ANDROID_VR`      | Yes          | Yes   | With OAuth              | Yes + Livestream | Video, Search, Playlist, Mix  | Uses its own refresh token (see below)               |
 | `IOS`             | No           | No    | No                      | Yes + Livestream | Video, Search, Playlist, Mix  |                                                      |
 | `TV`              | Yes          | Yes   | With OAuth              | Yes + Livestream | None                          | Playback requires sign-in                            |
 | `TVHTML5_SIMPLY`  | Yes          | No    | No                      | Yes + Livestream | Video, Search, Mix            |                                                      |
@@ -214,7 +201,7 @@ of efficacy. **You do _not_ need to use `poToken` with OAuth.**
 > USE WITH CAUTION!
 
 > [!NOTE]
-> You may need to set your log level for `dev.lavalink.youtube.http.YoutubeOauth2Handler` to `INFO`, to see additional information
+> You may need to set your log level for `dev.lavalink.youtube.oauth.YoutubeOauth2Handler` to `INFO`, to see additional information
 > within your terminal regarding completing the OAuth flow.
 
 > [!NOTE]
@@ -229,13 +216,19 @@ You can instruct `youtube-source` to use OAuth with the following:
 YoutubeAudioSourceManager source = new YoutubeAudioSourceManager();
 // This will trigger an OAuth flow, where you will be instructed to head to YouTube's OAuth page and input a code.
 // This is safe, as it only uses YouTube's official OAuth flow. No tokens are seen or stored by us.
-source.useOauth2(null, false);
+source.getOauth2Handler().initialize(OauthClient.TV /* or .VR */);
 
 // If you already have a refresh token, you can instruct the source to use it, skipping the OAuth flow entirely.
-// You can also set the `skipInitialization` parameter, which skips the OAuth flow. This should only be used
-// if you intend to supply a refresh token later on. You **must** either complete the OAuth flow or supply
-// a refresh token for OAuth integration to work.
-source.useOauth2("your refresh token", true);
+source.useOauth2(OauthClient.TV, "refresh token");
+
+// Android VR has its own refresh token. The parameters are the same.
+source.useOauth2(OauthClient.VR, "refresh token");
+
+// you can also exclude refresh tokens if they fail too many times (i.e. from being revoked)
+source.getOauth2Handler().setMaximumConsecutiveRefreshFails(3);
+
+// select between random or sequential token usage
+source.getOauth2Handler().setRandomTokens(true);
 ```
 
 ### Lavalink
@@ -244,18 +237,26 @@ plugins:
   youtube:
     enabled: true
     oauth:
-      # setting "enabled: true" is the bare minimum to get OAuth working.
-      enabled: true
+      # If you already have a refresh token/do not need to initialize a new refresh token, remove or comment out
+      # the below line to disable the flow. After doing this, make sure your tokens are set up (see below.)
+      initialize: "TV" # or "VR".
+      # The maximum number of times a token can fail to generate an access token before it is removed from rotation.
+      maxConsecutiveRefreshFailCount: 3
+      # False -> Sequential/round-robin
+      # True -> Tokens used at random.
+      # Tokens are guaranteed not to be hit consecutively under random use, unless there is only one token in the pool.
+      randomRotation: false
 
       # if you have a refresh token, you may set it below (make sure to uncomment the line to apply it).
       # setting a valid refresh token will skip the OAuth flow entirely. See above note on how to retrieve
-      # your refreshToken.
-      # refreshToken: "paste your refresh token here if applicable"
+      # your refreshToken. TV and Android VR use different refresh tokens.
+      tv:
+        - "your very cool refresh token number one"
+        - "wow multiple token support!"
+      vr:
+        - "same for vr too!"
+        - "as many tokens as you want!"
 
-      # Set this if you don't want the OAuth flow to be triggered, if you intend to supply a refresh token later.
-      # Initialization is skipped automatically if a valid refresh token is supplied. Leave this commented if you're
-      # completing the OAuth flow for the first time/do not have a refresh token.
-      # skipInitialization: true
 ```
 
 ### Passing an oauth token from your client
@@ -265,7 +266,8 @@ to a track's [userData](https://lavalink.dev/api/rest#track) field in a json for
 play a track like:
 ```json
 {
-  "oauth-token": "access token to use"
+  "oauth-token": "access token for the TV client",
+  "vr-oauth-token": "access token for the Android VR client"
 }
 ```
 
@@ -356,6 +358,17 @@ If the YouTube source is not enabled, or the `refreshToken` is invalid:
 Otherwise:
 `204 - No Content`
 
+### `POST` `/youtube/vr`
+
+Same as above, but for the Android VR client.
+
+```json
+{
+  "refreshToken": "your new android vr refresh token",
+  "skipInitialization": true
+}
+```
+
 ### `GET` `/youtube`
 
 Response:
@@ -370,14 +383,24 @@ Otherwise:
 }
 ```
 
+### `GET` `/youtube/vr`
+
+Same as above, but returns the Android VR refresh token.
+```json
+{
+  "refreshToken": "your current android vr refresh token, or null"
+}
+```
+
 ### `GET` `/youtube/stream/{videoId}`
 
 Query parameters:
 
-| Key          | Value Type | Required | Notes                                                                                                                                                                       |
-|--------------|------------|----------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| itag         | integer    | No       | The [itag](https://gist.github.com/AgentOak/34d47c65b1d28829bb17c24c04a0096f) of the desired format. If unspecified, youtube-source's default format selector will be used. |
-| withClient   | string     | No       | The identifier of the client to use for streaming. Uses all clients if unspecified.                                                                                         |
+| Key          | Value Type | Required | Notes                                                                                                                                                                                                                           |
+|--------------|------------|----------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| itag         | integer    | No       | The [itag](https://gist.github.com/AgentOak/34d47c65b1d28829bb17c24c04a0096f) of the desired format. If unspecified, youtube-source's default format selector will be used.                                                     |
+| withClient   | string     | No       | The identifier of the client to use for streaming. Uses all clients if unspecified.                                                                                                                                             |
+| withMetadata | boolean    | No       | Whether to set a [Content-Disposition header](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Disposition) with the file name. If metadata cannot be retrieved, the file name will be the video ID. |
 
 Response:
 
@@ -407,6 +430,15 @@ Example response:
 }
 ```
 
+### `GET` `/youtube/oauth/vr/{refreshToken}`
+
+Same as above, but for an Android VR refresh token.
+
+### `POST` `/youtube/visitor-data`
+
+Forcefully refreshes the source's stored Visitor ID used for Innertube requests.
+
+Only use this endpoint if you know what you're doing, and it's necessary.
 
 
 ## Migration from Lavaplayer's built-in YouTube source

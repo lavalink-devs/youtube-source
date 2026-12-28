@@ -12,7 +12,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.lang.module.ModuleDescriptor.Version;
 import java.net.URL;
-import java.util.Properties;
 
 public class PluginInfo {
     private static final Logger log = LoggerFactory.getLogger(PluginInfo.class);

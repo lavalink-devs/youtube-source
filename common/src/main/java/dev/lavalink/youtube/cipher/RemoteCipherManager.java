@@ -1,12 +1,12 @@
 package dev.lavalink.youtube.cipher;
 
-import com.grack.nanojson.JsonWriter;
 import com.grack.nanojson.JsonStringWriter;
+import com.grack.nanojson.JsonWriter;
 import com.sedmelluq.discord.lavaplayer.tools.DataFormatTools;
 import com.sedmelluq.discord.lavaplayer.tools.JsonBrowser;
 import com.sedmelluq.discord.lavaplayer.tools.io.HttpClientTools;
 import com.sedmelluq.discord.lavaplayer.tools.io.HttpInterface;
-import dev.lavalink.youtube.ExceptionWithResponseBody;
+import dev.lavalink.youtube.exceptions.ExceptionWithResponseBody;
 import dev.lavalink.youtube.http.YoutubeHttpContextFilter;
 import dev.lavalink.youtube.track.format.StreamFormat;
 import org.apache.http.HttpEntity;
@@ -143,12 +143,13 @@ public class RemoteCipherManager implements CipherManager {
         if (signature != null) {
             writer.value("encrypted_signature", signature);
         }
+
         if (nParam != null) {
             writer.value("n_param", nParam);
         }
-        if (sigKey != null) {
-            writer.value("signature_key", sigKey);
-        }
+
+        // default parameter name when unspecified is 'sig'
+        writer.value("signature_key", sigKey != null ? sigKey : "sig");
 
         String requestBody = writer.end().done();
         request.setEntity(new StringEntity(requestBody, ContentType.APPLICATION_JSON));

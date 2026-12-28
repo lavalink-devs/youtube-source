@@ -13,14 +13,24 @@ import com.sedmelluq.discord.lavaplayer.track.AudioTrackInfo;
 import com.sedmelluq.discord.lavaplayer.track.DelegatedAudioTrack;
 import com.sedmelluq.discord.lavaplayer.track.playback.LocalAudioTrackExecutor;
 import dev.lavalink.youtube.*;
-import dev.lavalink.youtube.UrlTools.UrlInfo;
+import dev.lavalink.youtube.utils.UrlTools;
+import dev.lavalink.youtube.utils.UrlTools.UrlInfo;
 import dev.lavalink.youtube.cipher.ScriptExtractionException;
 import dev.lavalink.youtube.clients.skeleton.Client;
 import dev.lavalink.youtube.sabr.FormatId;
 import dev.lavalink.youtube.sabr.SabrClientInfo;
 import dev.lavalink.youtube.sabr.SabrStream;
+import dev.lavalink.youtube.exceptions.AllClientsFailedException;
+import dev.lavalink.youtube.exceptions.CannotBeLoaded;
+import dev.lavalink.youtube.exceptions.ClientException;
+import dev.lavalink.youtube.oauth.InjectedToken;
+import dev.lavalink.youtube.oauth.OauthClient;
+import dev.lavalink.youtube.oauth.OauthConstants;
 import dev.lavalink.youtube.track.format.StreamFormat;
 import dev.lavalink.youtube.track.format.TrackFormats;
+import org.apache.http.Header;
+import org.apache.http.client.methods.CloseableHttpResponse;
+import org.apache.http.client.methods.HttpGet;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
@@ -38,7 +48,7 @@ import java.util.Map;
 import static com.sedmelluq.discord.lavaplayer.container.Formats.MIME_AUDIO_WEBM;
 import static com.sedmelluq.discord.lavaplayer.tools.DataFormatTools.decodeUrlEncodedItems;
 import static com.sedmelluq.discord.lavaplayer.tools.Units.CONTENT_LENGTH_UNKNOWN;
-import static dev.lavalink.youtube.http.YoutubeOauth2Handler.OAUTH_INJECT_CONTEXT_ATTRIBUTE;
+import static dev.lavalink.youtube.oauth.OauthConstants.OAUTH_INJECT_CONTEXT_ATTRIBUTE;
 
 /**
  * Audio track that handles processing Youtube videos as audio tracks.
@@ -78,9 +88,21 @@ public class YoutubeAudioTrack extends DelegatedAudioTrack {
 
         if (userData != null) {
           JsonBrowser jsonUserData = JsonBrowser.parse(userData.toString());
+          ArrayList<InjectedToken> tokens = new ArrayList<>();
 
+          // only one token may be set per track. maybe in future this can take a list of tokens.
+          // what i don't really want is multiple user data fields for each client, so maybe a format like...
+          // "tv=abcdef123456,vr=abcdef123456"
           if (!jsonUserData.get("oauth-token").isNull()) {
-            httpInterface.getContext().setAttribute(OAUTH_INJECT_CONTEXT_ATTRIBUTE, jsonUserData.get("oauth-token").text());
+            tokens.add(new InjectedToken(OauthClient.TV, jsonUserData.get("oauth-token").text()));
+          }
+
+          if (!jsonUserData.get("vr-oauth-token").isNull()) {
+            tokens.add(new InjectedToken(OauthClient.VR, jsonUserData.get("vr-oauth-token").text()));
+          }
+
+          if (!tokens.isEmpty()) {
+            httpInterface.getContext().setAttribute(OAUTH_INJECT_CONTEXT_ATTRIBUTE, tokens);
           }
         }
       } catch (IOException e) {
@@ -94,7 +116,7 @@ public class YoutubeAudioTrack extends DelegatedAudioTrack {
           continue;
         }
 
-        httpInterface.getContext().setAttribute(Client.OAUTH_CLIENT_ATTRIBUTE, client.supportsOAuth());
+        httpInterface.getContext().setAttribute(OauthConstants.OAUTH_CLIENT_TYPE_CONTEXT_ATTRIBUTE, client.getOauthClient());
 
         try {
           processWithClient(localExecutor, httpInterface, client, 0);
@@ -152,11 +174,21 @@ public class YoutubeAudioTrack extends DelegatedAudioTrack {
     boolean isLegacyFormat = query != null && query.contains("itag=18");
     boolean isStream = trackInfo.isStream || (!isLegacyFormat && augmentedFormat.format.getContentLength() == CONTENT_LENGTH_UNKNOWN);
 
+    long contentLength = augmentedFormat.format.getContentLength();
+
+    // itag 18 carries no contentLength, and the stream requests ranges by query parameter, so the
+    // response is a plain 200 whose Content-Length describes the chunk. Without a real total the
+    // reader stops at the first range boundary. A zero-length ranged request returns Content-Range,
+    // which does carry it; if that fails we keep CONTENT_LENGTH_UNKNOWN and behave as before.
+    if (!trackInfo.isStream && contentLength == CONTENT_LENGTH_UNKNOWN) {
+      contentLength = probeContentLength(httpInterface, augmentedFormat.signedUrl);
+    }
+
     try {
       if (isStream) {
         processStream(localExecutor, httpInterface, augmentedFormat);
       } else {
-        processStatic(localExecutor, httpInterface, augmentedFormat, streamPosition);
+        processStatic(localExecutor, httpInterface, augmentedFormat, streamPosition, contentLength);
       }
     } catch (StreamExpiredException e) {
       processWithClient(localExecutor, httpInterface, client, e.lastStreamPosition);
@@ -239,11 +271,12 @@ public class YoutubeAudioTrack extends DelegatedAudioTrack {
   private void processStatic(LocalAudioTrackExecutor localExecutor,
                              HttpInterface httpInterface,
                              FormatWithUrl augmentedFormat,
-                             long streamPosition) throws Exception {
+                             long streamPosition,
+                             long contentLength) throws Exception {
     YoutubePersistentHttpStream stream = null;
 
     try {
-      stream = new YoutubePersistentHttpStream(httpInterface, augmentedFormat.signedUrl, augmentedFormat.format.getContentLength());
+      stream = new YoutubePersistentHttpStream(httpInterface, augmentedFormat.signedUrl, contentLength);
 
       if (streamPosition > 0) {
         stream.seek(streamPosition);
@@ -276,6 +309,28 @@ public class YoutubeAudioTrack extends DelegatedAudioTrack {
 
     // TODO: Catch 403 and retry? Can't use position though because it's a livestream.
     processDelegate(new YoutubeMpegStreamAudioTrack(trackInfo, httpInterface, augmentedFormat.signedUrl), localExecutor);
+  }
+
+  private long probeContentLength(HttpInterface httpInterface, URI url) {
+    HttpGet request = new HttpGet(url);
+    request.setHeader("Range", "bytes=0-0");
+
+    try (CloseableHttpResponse response = httpInterface.execute(request)) {
+      Header contentRange = response.getFirstHeader("Content-Range");
+      int totalIndex = contentRange != null ? contentRange.getValue().lastIndexOf('/') : -1;
+
+      if (totalIndex != -1) {
+        String total = contentRange.getValue().substring(totalIndex + 1).trim();
+
+        if (!total.isEmpty() && !"*".equals(total)) {
+          return Long.parseLong(total);
+        }
+      }
+    } catch (Exception e) {
+      log.debug("Failed to probe content length for {}", url, e);
+    }
+
+    return CONTENT_LENGTH_UNKNOWN;
   }
 
   @NotNull

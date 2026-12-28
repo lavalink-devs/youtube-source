@@ -1,8 +1,8 @@
 package dev.lavalink.youtube.clients;
 
+import com.sedmelluq.discord.lavaplayer.tools.DataFormatTools;
 import com.sedmelluq.discord.lavaplayer.tools.ExceptionTools;
 import com.sedmelluq.discord.lavaplayer.tools.JsonBrowser;
-import com.sedmelluq.discord.lavaplayer.tools.DataFormatTools;
 import com.sedmelluq.discord.lavaplayer.tools.io.HttpClientTools;
 import com.sedmelluq.discord.lavaplayer.tools.io.HttpInterface;
 import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
@@ -19,8 +19,8 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -189,7 +189,7 @@ public class Web extends StreamingNonMusicClient {
 
     @NotNull
     protected JsonBrowser extractPlaylistVideoList(@NotNull JsonBrowser json) {
-        return json.get("contents")
+        JsonBrowser contents = json.get("contents")
                 .get("twoColumnBrowseResultsRenderer")
                 .get("tabs")
                 .index(0)
@@ -199,9 +199,14 @@ public class Web extends StreamingNonMusicClient {
                 .get("contents")
                 .index(0)
                 .get("itemSectionRenderer")
-                .get("contents")
-                .index(0)
-                .get("playlistVideoListRenderer");
+                .get("contents");
+
+        JsonBrowser playlistVideoList = contents.index(0).get("playlistVideoListRenderer");
+        if (!playlistVideoList.isNull()) {
+            return playlistVideoList;
+        }
+
+        return contents;
     }
 
     @Override

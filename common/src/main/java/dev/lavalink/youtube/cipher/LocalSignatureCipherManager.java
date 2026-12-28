@@ -1,10 +1,9 @@
 package dev.lavalink.youtube.cipher;
 
 import com.sedmelluq.discord.lavaplayer.tools.DataFormatTools;
-import com.sedmelluq.discord.lavaplayer.tools.ExceptionTools;
 import com.sedmelluq.discord.lavaplayer.tools.io.HttpClientTools;
 import com.sedmelluq.discord.lavaplayer.tools.io.HttpInterface;
-import dev.lavalink.youtube.ExceptionWithResponseBody;
+import dev.lavalink.youtube.exceptions.ExceptionWithResponseBody;
 import dev.lavalink.youtube.YoutubeSource;
 import dev.lavalink.youtube.cipher.ScriptExtractionException.ExtractionFailureType;
 import dev.lavalink.youtube.track.format.StreamFormat;
@@ -102,6 +101,9 @@ public class LocalSignatureCipherManager implements CipherManager {
         this.cipherCache = new ConcurrentHashMap<>();
         this.dumpedScriptUrls = new HashSet<>();
         this.scriptEngine = new RhinoScriptEngineFactory().getScriptEngine();
+
+        log.warn("The LocalSignatureCipherManager is out of date and may not work correctly. It is recommended to use the " +
+            "RemoteCipherManager instead!");
     }
 
     /**

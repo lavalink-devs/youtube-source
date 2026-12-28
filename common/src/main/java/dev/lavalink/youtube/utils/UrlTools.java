@@ -1,4 +1,4 @@
-package dev.lavalink.youtube;
+package dev.lavalink.youtube.utils;
 
 import com.sedmelluq.discord.lavaplayer.tools.FriendlyException;
 import org.apache.http.NameValuePair;

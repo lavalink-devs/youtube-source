@@ -1,25 +1,25 @@
 package dev.lavalink.youtube.plugin;
 
-import com.grack.nanojson.JsonObject;
 import com.sedmelluq.discord.lavaplayer.player.AudioPlayerManager;
-import com.sedmelluq.discord.lavaplayer.tools.JsonBrowser;
 import com.sedmelluq.discord.lavaplayer.tools.io.HttpInterface;
-import dev.lavalink.youtube.CannotBeLoaded;
-import dev.lavalink.youtube.ClientInformation;
+import com.sedmelluq.discord.lavaplayer.track.AudioItem;
+import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
+import dev.lavalink.youtube.exceptions.CannotBeLoaded;
+import dev.lavalink.youtube.exceptions.ClientInformation;
 import dev.lavalink.youtube.YoutubeAudioSourceManager;
 import dev.lavalink.youtube.clients.Web;
 import dev.lavalink.youtube.clients.WebEmbedded;
 import dev.lavalink.youtube.clients.skeleton.Client;
+import dev.lavalink.youtube.oauth.OauthClient;
+import dev.lavalink.youtube.oauth.OauthConstants;
+import dev.lavalink.youtube.oauth.OauthToken;
 import dev.lavalink.youtube.plugin.rest.MinimalConfigRequest;
-import dev.lavalink.youtube.plugin.rest.MinimalConfigResponse;
 import dev.lavalink.youtube.track.YoutubePersistentHttpStream;
 import dev.lavalink.youtube.track.format.StreamFormat;
 import dev.lavalink.youtube.track.format.TrackFormats;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.*;
 import org.springframework.stereotype.Service;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -28,6 +28,7 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 import java.io.IOException;
 import java.net.URI;
 import java.util.Arrays;
+import java.util.List;
 
 @Service
 @RestController
@@ -54,7 +55,8 @@ public class YoutubeRestHandler {
     @GetMapping("/youtube/stream/{videoId}")
     public ResponseEntity<StreamingResponseBody> getYoutubeVideoStream(@PathVariable("videoId") String videoId,
                                                                        @RequestParam(name = "itag", required = false) Integer itag,
-                                                                       @RequestParam(name = "withClient", required = false) String clientIdentifier) throws IOException {
+                                                                       @RequestParam(name = "withClient", required = false) String clientIdentifier,
+                                                                       @RequestParam(name = "withMetadata", required = false) boolean includeMetadata) throws IOException {
         YoutubeAudioSourceManager source = getYoutubeSource();
         Throwable lastException = null;
 
@@ -64,6 +66,7 @@ public class YoutubeRestHandler {
         }
 
         boolean foundFormats = false;
+        AudioTrack metadata = null;
 
         HttpInterface httpInterface = source.getInterface();
 
@@ -79,8 +82,27 @@ public class YoutubeRestHandler {
                 continue;
             }
 
+            httpInterface.getContext().setAttribute(OauthConstants.OAUTH_CLIENT_TYPE_CONTEXT_ATTRIBUTE, client.getOauthClient());
+
+            if (includeMetadata && metadata == null) {
+                if (client.getOptions().getVideoLoading()) {
+                    log.debug("Loading metadata for {} with client {}", videoId, client.getIdentifier());
+
+                    try {
+                        AudioItem loaded = client.loadVideo(source, httpInterface, videoId);
+                        log.info("Loaded metadata for {} with client {}", videoId, client.getIdentifier());
+
+                        if (loaded instanceof AudioTrack) {
+                            metadata = (AudioTrack) loaded;
+                        }
+                    } catch (Throwable t) {
+                        // just log it. Metadata isn't fatal as long as formats can be loaded, it's just nice to have.
+                        log.debug("Failed to load metadata with client \"{}\"", client.getIdentifier(), t);
+                    }
+                }
+            }
+
             log.debug("Loading formats for {} with client {}", videoId, client.getIdentifier());
-            httpInterface.getContext().setAttribute(Client.OAUTH_CLIENT_ATTRIBUTE, client.supportsOAuth());
 
             TrackFormats formats;
 
@@ -160,10 +182,29 @@ public class YoutubeRestHandler {
               }
             };
 
-            return ResponseEntity.ok()
+            ResponseEntity.BodyBuilder builder = ResponseEntity.ok()
                 .contentLength(selectedFormat.getContentLength())
-                .contentType(MediaType.parseMediaType(selectedFormat.getType().getMimeType()))
-                .body(buffer);
+                .contentType(MediaType.parseMediaType(selectedFormat.getType().getMimeType()));
+
+            if (includeMetadata) {
+                String extension = selectedFormat.getInfo() != null ? selectedFormat.getInfo().extension : null;
+
+                if (extension != null) {
+                    String filename = metadata != null
+                        ? String.format("%s - %s [%s].%s", metadata.getInfo().author, metadata.getInfo().title.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim(), videoId, extension)
+                        : String.format("%s.%s", videoId, extension);
+
+                    builder.header(
+                        HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.inline()
+                            .filename(filename)
+                            .build()
+                            .toString()
+                    );
+                }
+            }
+
+            return builder.body(buffer);
         }
 
         IOUtils.closeQuietly(httpInterface);
@@ -183,15 +224,31 @@ public class YoutubeRestHandler {
     }
 
     @GetMapping("/youtube")
-    public MinimalConfigResponse getYoutubeConfig() {
-        return MinimalConfigResponse.from(getYoutubeSource());
+    public List<OauthToken> getYoutubeConfig() {
+        return getYoutubeSource().getOauth2Handler().getTokens(OauthClient.TV);
+    }
+
+    @GetMapping("/youtube/vr")
+    public List<OauthToken> getYoutubeVrConfig() {
+        return getYoutubeSource().getOauth2Handler().getTokens(OauthClient.VR);
     }
 
     @GetMapping("/youtube/oauth/{refreshToken}")
     public String createNewAccessToken(@PathVariable("refreshToken") String refreshToken) {
         // TODO: This probably won't have content type set to JSON anymore as JsonBrowser doesn't extend Map, so have to return
         //       raw JSON string. Need to check this out.
-        return getYoutubeSource().getOauth2Handler().createNewAccessToken(refreshToken).format();
+        return getYoutubeSource()
+            .getOauth2Handler()
+            .createNewAccessToken(new OauthToken(OauthClient.TV, refreshToken))
+            .format();
+    }
+
+    @GetMapping("/youtube/oauth/vr/{refreshToken}")
+    public String createNewVrAccessToken(@PathVariable("refreshToken") String refreshToken) {
+        return getYoutubeSource()
+            .getOauth2Handler()
+            .createNewAccessToken(new OauthToken(OauthClient.VR, refreshToken))
+            .format();
     }
 
     @PostMapping("/youtube")
@@ -201,7 +258,7 @@ public class YoutubeRestHandler {
         String refreshToken = config.getRefreshToken();
 
         if (!"x".equals(refreshToken)) {
-            source.useOauth2(refreshToken, config.getSkipInitialization());
+            source.useOauth2(OauthClient.TV, refreshToken);
             log.debug("Updated YouTube OAuth2 refresh token to \"{}\"", config.getRefreshToken());
         }
 
@@ -213,5 +270,24 @@ public class YoutubeRestHandler {
             Web.setPoTokenAndVisitorData(poToken, visitorData);
             log.debug("Updated poToken to \"{}\" and visitorData to \"{}\"", poToken, visitorData);
         }
+    }
+
+    @PostMapping("/youtube/vr")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void updateYoutubeVrConfig(@RequestBody MinimalConfigRequest config) {
+        YoutubeAudioSourceManager source = getYoutubeSource();
+        String refreshToken = config.getRefreshToken();
+
+        if (!"x".equals(refreshToken)) {
+            source.useOauth2(OauthClient.VR, refreshToken);
+            log.debug("Updated YouTube Android VR OAuth2 refresh token to \"{}\"", refreshToken);
+        }
+    }
+
+    @PostMapping("/youtube/visitor-data")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void updateYoutubeVisitorData() throws IOException {
+        YoutubeAudioSourceManager source = getYoutubeSource();
+        source.updateVisitorId();
     }
 }

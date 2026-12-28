@@ -4,9 +4,10 @@ import com.sedmelluq.discord.lavaplayer.tools.FriendlyException;
 import com.sedmelluq.discord.lavaplayer.tools.FriendlyException.Severity;
 import com.sedmelluq.discord.lavaplayer.tools.io.HttpInterface;
 import com.sedmelluq.discord.lavaplayer.track.AudioItem;
-import dev.lavalink.youtube.CannotBeLoaded;
+import dev.lavalink.youtube.exceptions.CannotBeLoaded;
 import dev.lavalink.youtube.YoutubeAudioSourceManager;
 import dev.lavalink.youtube.clients.skeleton.StreamingNonMusicClient;
+import dev.lavalink.youtube.oauth.OauthClient;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -15,7 +16,7 @@ import java.io.IOException;
 public class Tv extends StreamingNonMusicClient {
     public static ClientConfig BASE_CONFIG = new ClientConfig()
         .withClientName("TVHTML5")
-        .withUserAgent("Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version")
+        .withUserAgent("Mozilla/5.0 (PlayStation; PlayStation 4/12.00) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Safari/605.1.15")
         .withClientField("clientVersion", "7.20250319.10.00");
 
     protected ClientOptions options;
@@ -52,8 +53,8 @@ public class Tv extends StreamingNonMusicClient {
     }
 
     @Override
-    public boolean supportsOAuth() {
-        return true;
+    public OauthClient getOauthClient() {
+        return OauthClient.TV;
     }
 
     @Override

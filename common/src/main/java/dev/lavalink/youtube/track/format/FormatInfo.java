@@ -10,24 +10,30 @@ import static com.sedmelluq.discord.lavaplayer.container.Formats.*;
  * The mime type and codec info of a YouTube track format.
  */
 public enum FormatInfo {
-    WEBM_OPUS(MIME_AUDIO_WEBM, CODEC_OPUS),
-    WEBM_VORBIS(MIME_AUDIO_WEBM, CODEC_VORBIS),
-    MP4_AAC_LC(MIME_AUDIO_MP4, CODEC_AAC_LC),
-    WEBM_VIDEO_VORBIS(MIME_VIDEO_WEBM, CODEC_VORBIS),
-    MP4_VIDEO_AAC_LC(MIME_VIDEO_MP4, CODEC_AAC_LC);
+    WEBM_OPUS(MIME_AUDIO_WEBM, CODEC_OPUS, "webm"),
+    WEBM_VORBIS(MIME_AUDIO_WEBM, CODEC_VORBIS, "webm"),
+    MP4_AAC_LC(MIME_AUDIO_MP4, CODEC_AAC_LC, "mp4"),
+    WEBM_VIDEO_VORBIS(MIME_VIDEO_WEBM, CODEC_VORBIS, "webm"),
+    MP4_VIDEO_AAC_LC(MIME_VIDEO_MP4, CODEC_AAC_LC, "mp4");
 
     /**
      * Mime type of the format
      */
     public final String mimeType;
     /**
-     * Codec name of  the format
+     * Codec name of the format
      */
     public final String codec;
 
-    FormatInfo(String mimeType, String codec) {
+    /**
+     * File extension of the format
+     */
+    public final String extension;
+
+    FormatInfo(String mimeType, String codec, String extension) {
         this.mimeType = mimeType;
         this.codec = codec;
+        this.extension = extension;
     }
 
     /**

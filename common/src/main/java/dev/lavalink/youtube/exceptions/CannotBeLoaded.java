@@ -1,4 +1,4 @@
-package dev.lavalink.youtube;
+package dev.lavalink.youtube.exceptions;
 
 import org.jetbrains.annotations.NotNull;
 
