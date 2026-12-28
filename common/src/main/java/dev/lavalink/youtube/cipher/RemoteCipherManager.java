@@ -26,6 +26,7 @@ import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 
 import static com.sedmelluq.discord.lavaplayer.tools.ExceptionTools.throwWithDebugInfo;
+import static dev.lavalink.youtube.clients.skeleton.StreamingNonMusicClient.DEFAULT_SIGNATURE_KEY;
 
 /**
  * Handles parsing and caching of ciphers via a remote service
@@ -148,8 +149,8 @@ public class RemoteCipherManager implements CipherManager {
             writer.value("n_param", nParam);
         }
 
-        // default parameter name when unspecified is 'sig'
-        writer.value("signature_key", sigKey != null ? sigKey : "sig");
+        // should this/default key be changed to sig?
+        writer.value("signature_key", sigKey != null ? sigKey : DEFAULT_SIGNATURE_KEY);
 
         String requestBody = writer.end().done();
         request.setEntity(new StringEntity(requestBody, ContentType.APPLICATION_JSON));
