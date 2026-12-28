@@ -25,8 +25,8 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 
-import static com.sedmelluq.discord.lavaplayer.source.youtube.format.YoutubeTrackFormatExtractor.DEFAULT_SIGNATURE_KEY;
 import static com.sedmelluq.discord.lavaplayer.tools.ExceptionTools.throwWithDebugInfo;
+import static dev.lavalink.youtube.clients.skeleton.StreamingNonMusicClient.DEFAULT_SIGNATURE_KEY;
 
 /**
  * Handles parsing and caching of ciphers via a remote service

@@ -27,7 +27,7 @@ import static com.sedmelluq.discord.lavaplayer.tools.Units.CONTENT_LENGTH_UNKNOW
 public abstract class StreamingNonMusicClient extends NonMusicClient {
     private static final Logger log = LoggerFactory.getLogger(StreamingNonMusicClient.class);
 
-    protected static String DEFAULT_SIGNATURE_KEY = "signature";
+    public static final String DEFAULT_SIGNATURE_KEY = "signature";
 
     @Override
     public TrackFormats loadFormats(@NotNull YoutubeAudioSourceManager source,
