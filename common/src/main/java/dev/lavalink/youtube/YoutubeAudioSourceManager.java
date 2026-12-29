@@ -255,7 +255,7 @@ public class YoutubeAudioSourceManager implements AudioSourceManager {
                 }
 
                 boolean shouldLogOauthWarning = !loggedOauthClientNoAccountWarning && client.getOauthClient() != null &&
-                    !getOauth2Handler().getTokens(client.getOauthClient()).isEmpty() && client.getOptions().getPlayback();
+                    getOauth2Handler().getTokens(client.getOauthClient()).isEmpty() && client.getOptions().getPlayback();
 
                 if (shouldLogOauthWarning) {
                     loggedOauthClientNoAccountWarning = true;
