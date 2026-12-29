@@ -4,10 +4,7 @@ import com.sedmelluq.discord.lavaplayer.tools.*;
 import com.sedmelluq.discord.lavaplayer.tools.FriendlyException.Severity;
 import com.sedmelluq.discord.lavaplayer.tools.io.HttpClientTools;
 import com.sedmelluq.discord.lavaplayer.tools.io.HttpInterface;
-import com.sedmelluq.discord.lavaplayer.track.AudioItem;
-import com.sedmelluq.discord.lavaplayer.track.AudioReference;
-import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
-import com.sedmelluq.discord.lavaplayer.track.BasicAudioPlaylist;
+import com.sedmelluq.discord.lavaplayer.track.*;
 import dev.lavalink.youtube.exceptions.CannotBeLoaded;
 import dev.lavalink.youtube.exceptions.OptionDisabledException;
 import dev.lavalink.youtube.YoutubeAudioSourceManager;
@@ -359,9 +356,11 @@ public abstract class NonMusicClient implements Client {
         return continuationJson.get("continuationContents").get("playlistVideoListContinuation");
     }
 
-    protected void extractPlaylistTracks(@NotNull JsonBrowser json,
-                                         @NotNull List<AudioTrack> tracks,
-                                         @NotNull YoutubeAudioSourceManager source) {
+    protected void extractPlaylistTracks(
+        @NotNull JsonBrowser json,
+        @NotNull List<AudioTrack> tracks,
+        @NotNull YoutubeAudioSourceManager source
+    ) {
         if (!json.get("contents").isNull()) {
             json = json.get("contents");
         }
