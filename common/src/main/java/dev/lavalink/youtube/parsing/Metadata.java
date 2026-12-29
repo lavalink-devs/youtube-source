@@ -28,7 +28,7 @@ public class Metadata {
 
     public static Path[] audioTrackDuration = new Path[] {
         new Path("lengthText", "runs", 0, "text"),
-        new Path("simpleText")
+        new Path("lengthText", "simpleText")
     };
 
     public static Path[] innertubeVideoTitle = new Path[] {
